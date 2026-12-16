@@ -1,17 +1,25 @@
 {
- "number": "96",
- "date": "16.12.2026, 06:11 Uhr",
+ "number": "98",
+ "date": "16.12.2026, 06:32 Uhr",
  "notes": [
+  "Tastatur: Antippen der Seite schließt sie nur, Mikrofon erst danach (App hing)",
+  "Notiz: eigene Tastatur läuft",
   "Eigene Tastatur in kleine Teile zerlegt (Übersetzungsfehler am iPad)",
   "Eigene Tastatur, weil Apples Tastatur in Playgrounds-Apps seit iPadOS 27 nicht kommt",
   "Tastatur im Antwortfeld: Fenster aktiv machen, Feld gibt Tastatur sicher ab, Schritte in den Einstellungen sichtbar",
   "Tastatur im Antwortfeld vorsichtiger öffnen, Absturz-Spur in den Einstellungen",
   "Vorschaubilder mit Antworten, mehrere PDFs in den Schrank, Lehrkraft tippt ein Wort beim Zuhören",
-  "Neu-Lesen nach Update in den Einstellungen sichtbar, Selbsttest wartet darauf",
-  "Große Überschrift über schräger Buchzeile ist eigener Satz, Selbsttest meldet App- und Erkennungs-Version",
-  "Gescannte Bücher: Buchkante am unteren Rand ist keine lila Lücke mehr"
+  "Neu-Lesen nach Update in den Einstellungen sichtbar, Selbsttest wartet darauf"
  ],
  "changes": [
+  {
+   "number": "98",
+   "text": "Tastatur: Antippen der Seite schließt sie nur, Mikrofon erst danach (App hing)"
+  },
+  {
+   "number": "97",
+   "text": "Notiz: eigene Tastatur läuft"
+  },
   {
    "number": "96",
    "text": "Eigene Tastatur in kleine Teile zerlegt (Übersetzungsfehler am iPad)"
@@ -243,14 +251,6 @@
   {
    "number": "39",
    "text": "Einfache Kamera: löst selbst aus, großer Knopf, kein Behalten/Sichern"
-  },
-  {
-   "number": "38",
-   "text": "Papierkorb für gelöschte Seiten und Hefte (30 Tage, nur Lehrkraft)"
-  },
-  {
-   "number": "37",
-   "text": "Erster Selbsttest ausgewertet: falsche Lücken in Wörtern, Überschriften nach Farbe, A/B-Aufgaben, Symbol-Beschriftungen"
   }
  ]
 }

@@ -63,7 +63,8 @@ final class OwnKeyboard: ObservableObject {
         shift = !((field as? UIKeyInput)?.hasText ?? false)
         digits = false
         if !visible {
-            CrashLog.step("Eigene Tastatur erscheint")
+            // (written down while the keyboard is open: if the app hangs, the next start shows the steps)
+            if !CrashLog.tracing { CrashLog.begin("Eigene Tastatur erscheint") } else { CrashLog.step("Eigene Tastatur erscheint") }
             withAnimation(.easeOut(duration: 0.2)) { visible = true }
         }
     }
@@ -94,6 +95,12 @@ final class OwnKeyboard: ObservableObject {
         CrashLog.step("Eigene Tastatur geht weg")
         withAnimation(.easeIn(duration: 0.15)) { visible = false }
         setFrame(nil)
+        // (a few steps after it are still written down)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            MainActor.assumeIsolated {
+                if CrashLog.tracing && !OwnKeyboard.shared.visible { CrashLog.done("Tastatur zu") }
+            }
+        }
     }
 
     func setFrame(_ frame: CGRect?) {

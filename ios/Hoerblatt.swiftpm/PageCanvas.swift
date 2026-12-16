@@ -679,6 +679,11 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
         }
         // typing into the open answer field stays with the text view
         if let v = touch.view, isEditableText(v) { return false }
+        // while the teacher types, a touch elsewhere only closes the keyboard (the tap) or scrolls
+        if editingField() != nil && gestureRecognizer !== tapGesture
+            && gestureRecognizer !== scroller.panGestureRecognizer && gestureRecognizer !== scroller.pinchGestureRecognizer {
+            return false
+        }
         return true
     }
 
@@ -697,6 +702,11 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
 
     @objc private func handleTap(_ g: UITapGestureRecognizer) {
         guard g.state == .ended, !touchStoppedScroll, let c = controller, let a = app else { return }
+        // while the teacher types: the tap only closes the keyboard (listening at the same moment froze the app)
+        if c.keyboardAnswer != nil || editingField() != nil {
+            c.endTyping()
+            return
+        }
         let mode = a.mode
         // (the pen draws a dot by itself)
         if mode == .stift { return }
@@ -991,8 +1001,9 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
             CrashLog.step("Tastatur: Feld wird sichtbar geschoben")
             revealField(f)
             // (the keyboard slides in meanwhile; only then the steps count as done)
+            // (the trace goes on while the own keyboard is open: OwnKeyboard ends it)
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                if CrashLog.tracing { CrashLog.done("Tastatur offen") }
+                if CrashLog.tracing && !OwnKeyboard.shared.visible { CrashLog.done("Tastatur offen") }
             }
         }
     }

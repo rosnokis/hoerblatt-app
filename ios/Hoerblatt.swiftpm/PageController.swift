@@ -329,6 +329,18 @@ enum PageReadState: Equatable {
             keyboardAnswer = id
             return
         }
+        // (the teacher was typing: the keyboard goes first, the microphone a moment later – both at once
+        // froze the Hörblatt at the iPad, version 96)
+        if keyboardAnswer != nil {
+            CrashLog.step("Zuhören: erst Tippen beenden")
+            keyboardAnswer = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                guard let me = self, me.activeAnswer == id, me.keyboardAnswer == nil else { return }
+                me.listen(id)
+            }
+            return
+        }
+        CrashLog.step("Zuhören beginnt")
         stopMyListening()
         keyboardAnswer = nil
         typingUndoFor = nil
@@ -478,7 +490,17 @@ enum PageReadState: Equatable {
             keyboardAnswer = id
             return
         }
-        keyboardAnswer = nil
+        // (the teacher was typing: the keyboard goes first, the microphone a moment later)
+        if keyboardAnswer != nil {
+            CrashLog.step("Neu sprechen: erst Tippen beenden")
+            keyboardAnswer = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                guard let me = self, me.activeAnswer == id, me.keyboardAnswer == nil else { return }
+                me.speakInto(id, range: range, mark: mark)
+            }
+            return
+        }
+        CrashLog.step("Neu sprechen beginnt")
         let old = a.text as NSString
         guard range.location >= 0, range.location + range.length <= old.length else { return }
         let original = a.text
@@ -1117,6 +1139,13 @@ enum PageReadState: Equatable {
         } else {
             app.say("Ich habe nichts gehört. Tippe auf das Mikrofon und sprich.")
         }
+    }
+
+    /// A tap on the page while the teacher types: it only closes the keyboard, nothing else happens with that tap.
+    func endTyping() {
+        CrashLog.step("Seite angetippt: Tippen endet")
+        keyboardAnswer = nil
+        save()
     }
 
     /// The bar moves away from a field: stop listening to it, drop it if it stayed empty.
