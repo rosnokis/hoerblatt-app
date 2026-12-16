@@ -538,6 +538,7 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if editingField() != nil { CrashLog.step("Tippen: Seite wird neu gelegt") }
         if scroller.frame != bounds { scroller.frame = bounds }
         if bounds.size != lastLayoutSize {
             lastLayoutSize = bounds.size
@@ -623,7 +624,17 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         guard scrollView === scroller else { return }
+        if editingField() != nil { CrashLog.step("Tippen: Seite zoomt") }
         updateInsets()
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        // (only while typing: a loop between scrolling and the text field would show here)
+        if scrollView === scroller && editingField() != nil { CrashLog.step("Tippen: Seite rollt") }
+    }
+
+    func textViewDidChangeSelection(_ textView: UITextView) {
+        CrashLog.step("Tippen: Cursor an \(textView.selectedRange.location)")
     }
 
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
@@ -1570,6 +1581,7 @@ fileprivate final class PageCanvasAnswerField: UIView {
             relayoutOnLines(lines)
             return
         }
+        if editable { CrashLog.step("Tippen: Feld wird neu gelegt") }
         shape.isHidden = true
         rowsView.isHidden = true
         textView.isHidden = false

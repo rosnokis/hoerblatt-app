@@ -105,6 +105,7 @@ final class OwnKeyboard: ObservableObject {
 
     func setFrame(_ frame: CGRect?) {
         guard frame != frameInWindow else { return }
+        CrashLog.step(frame == nil ? "Eigene Tastatur: Lage weg" : "Eigene Tastatur: Lage \(Int(frame?.minY ?? 0))")
         frameInWindow = frame
         NotificationCenter.default.post(name: OwnKeyboard.frameChanged, object: nil)
     }

@@ -38,6 +38,32 @@ enum CrashLog {
         try? FileManager.default.removeItem(at: exceptionURL)
         crashLogPreviousHandler = NSGetUncaughtExceptionHandler()
         NSSetUncaughtExceptionHandler(crashLogExceptionHandler)
+        startWatchdog()
+    }
+
+    /// Watches the main thread from a thread of its own: does it answer for 3 s no more, the Hörblatt hangs. Then the
+    /// last steps go to the file with a note, so the next start shows them (the teacher can only restart the app).
+    private static func startWatchdog() {
+        let thread = Thread {
+            var hanging = false
+            while true {
+                Thread.sleep(forTimeInterval: 0.5)
+                DispatchQueue.main.async { crashLogShared.beat() }
+                let silent = crashLogShared.silence()
+                if silent > 3 && !hanging {
+                    hanging = true
+                    let text = crashLogShared.text() + "… danach reagierte das Hörblatt nicht mehr (hängt)\n"
+                    try? text.write(to: stepsURL, atomically: false, encoding: .utf8)
+                } else if silent < 1 && hanging {
+                    // (it went on after all: a short stall, no hang)
+                    hanging = false
+                    let text = crashLogShared.text() + "… nach einer Pause ging es weiter " + crashLogDone + "\n"
+                    try? text.write(to: stepsURL, atomically: false, encoding: .utf8)
+                }
+            }
+        }
+        thread.name = "Hoerblatt-Waechter"
+        thread.start()
     }
 
     /// The first of some risky steps: from now on steps are written.
@@ -49,14 +75,33 @@ enum CrashLog {
     /// One step: kept for the Einstellungen of this run (`recentSteps`), and between `begin` and `done` also written
     /// at once to the file (it survives the app being torn down right after).
     static func step(_ text: String) {
+        // the same step again and again (a loop?): one line with a count, written now and then
+        if text == lastText, let last = steps.indices.last {
+            repeats += 1
+            steps[last] = lastLine + " (×\(repeats + 1))"
+            crashLogShared.setText(steps.joined(separator: "\n") + "\n")
+            if tracing && repeats % 25 == 0 {
+                try? (steps.joined(separator: "\n") + "\n").write(to: stepsURL, atomically: false, encoding: .utf8)
+            }
+            return
+        }
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss.SSS"
-        steps.append(f.string(from: Date()) + "  " + text)
+        lastText = text
+        repeats = 0
+        lastLine = f.string(from: Date()) + "  " + text
+        steps.append(lastLine)
         if steps.count > 60 { steps.removeFirst(steps.count - 60) }
+        let all = steps.joined(separator: "\n") + "\n"
+        crashLogShared.setText(all)
         if tracing {
-            try? (steps.joined(separator: "\n") + "\n").write(to: stepsURL, atomically: false, encoding: .utf8)
+            try? all.write(to: stepsURL, atomically: false, encoding: .utf8)
         }
     }
+
+    private static var lastText = ""
+    private static var lastLine = ""
+    private static var repeats = 0
 
     /// The steps of this run (newest last), for the Einstellungen.
     static var recentSteps: [String] { return steps }
@@ -84,3 +129,30 @@ fileprivate func crashLogExceptionHandler(_ e: NSException) {
     try? text.write(to: CrashLog.exceptionURL, atomically: false, encoding: .utf8)
     crashLogPreviousHandler?(e)
 }
+
+/// What the watchdog thread may read: the steps so far and when the main thread last answered (behind a lock).
+fileprivate final class CrashLogShared {
+    private let lock = NSLock()
+    private var steps = ""
+    private var lastBeat = Date()
+
+    func setText(_ text: String) {
+        lock.lock(); steps = text; lock.unlock()
+    }
+
+    func text() -> String {
+        lock.lock(); defer { lock.unlock() }
+        return steps
+    }
+
+    func beat() {
+        lock.lock(); lastBeat = Date(); lock.unlock()
+    }
+
+    func silence() -> TimeInterval {
+        lock.lock(); defer { lock.unlock() }
+        return Date().timeIntervalSince(lastBeat)
+    }
+}
+
+fileprivate let crashLogShared = CrashLogShared()

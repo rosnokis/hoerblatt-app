@@ -1,17 +1,21 @@
 {
- "number": "98",
- "date": "16.12.2026, 06:32 Uhr",
+ "number": "99",
+ "date": "16.12.2026, 06:42 Uhr",
  "notes": [
+  "Fehlersuche: Wächter meldet, wenn das Hörblatt hängt, mit den letzten Schritten",
   "Tastatur: Antippen der Seite schließt sie nur, Mikrofon erst danach (App hing)",
   "Notiz: eigene Tastatur läuft",
   "Eigene Tastatur in kleine Teile zerlegt (Übersetzungsfehler am iPad)",
   "Eigene Tastatur, weil Apples Tastatur in Playgrounds-Apps seit iPadOS 27 nicht kommt",
   "Tastatur im Antwortfeld: Fenster aktiv machen, Feld gibt Tastatur sicher ab, Schritte in den Einstellungen sichtbar",
   "Tastatur im Antwortfeld vorsichtiger öffnen, Absturz-Spur in den Einstellungen",
-  "Vorschaubilder mit Antworten, mehrere PDFs in den Schrank, Lehrkraft tippt ein Wort beim Zuhören",
-  "Neu-Lesen nach Update in den Einstellungen sichtbar, Selbsttest wartet darauf"
+  "Vorschaubilder mit Antworten, mehrere PDFs in den Schrank, Lehrkraft tippt ein Wort beim Zuhören"
  ],
  "changes": [
+  {
+   "number": "99",
+   "text": "Fehlersuche: Wächter meldet, wenn das Hörblatt hängt, mit den letzten Schritten"
+  },
   {
    "number": "98",
    "text": "Tastatur: Antippen der Seite schließt sie nur, Mikrofon erst danach (App hing)"
@@ -247,10 +251,6 @@
   {
    "number": "40",
    "text": "Lücke antippen startet sofort das Diktieren (Wort, Satz, Sprechen)"
-  },
-  {
-   "number": "39",
-   "text": "Einfache Kamera: löst selbst aus, großer Knopf, kein Behalten/Sichern"
   }
  ]
 }
