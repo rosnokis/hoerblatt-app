@@ -79,6 +79,9 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
     /// Keyboard frame in screen coordinates while it is shown.
     private var keyboardScreenFrame: CGRect?
     private var keyboardOverlap: CGFloat = 0
+    /// The field the Hörblatt listens into, and its text when last shown (the page follows the spoken text).
+    private var listeningField: UUID? = nil
+    private var listeningText = ""
     /// Opening the keyboard is waiting for the next turn of the main loop.
     private var focusScheduled = false
 
@@ -472,10 +475,11 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
             let editable = c.keyboardAnswer == ans.id
             // (one word spoken anew: only that word pulses, not the whole field)
             let respeak = active ? c.respeakRects : []
+            let listening = anyListening && active && c.isListening(to: ans.id) && respeak.isEmpty
             f.update(answer: ans, room: answerRoom(ans, in: c.page), lines: c.page.answerLines(ans), textHeight: th,
-                     editable: editable, active: active,
-                     listening: anyListening && active && c.isListening(to: ans.id) && respeak.isEmpty,
+                     editable: editable, active: active, listening: listening,
                      erasing: mode == .radieren, plain: c.page.blank == true)
+            if listening { followListening(ans.id, text: ans.text) }
             var marks = PageCanvasAnswerMarks()
             if outlines && !editable {
                 marks.outlines = answerWordRects(ans, c, textHeight: th).map { $0.insetBy(dx: -wordPad, dy: -wordPad) }
@@ -493,6 +497,7 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
             }
             f.setMarks(marks)
         }
+        if let l = listeningField, !(anyListening && c.activeAnswer == l && c.isListening(to: l)) { listeningField = nil }
         for id in Array(answerWordCache.keys) where !keep.contains(id) {
             answerWordCache[id] = nil
         }
@@ -544,7 +549,12 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
             lastLayoutSize = bounds.size
             fit(reset: needsFit)
             updateKeyboardOverlap()
-            if let f = editingField() { revealField(f) }
+            if let f = editingField() {
+                revealField(f)
+            } else if let id = listeningField, let f = fields[id] {
+                // (the answer bar came below and made the page shorter: the spoken text stays in sight)
+                revealField(f)
+            }
         }
         updateActiveFrame()
     }
@@ -1057,10 +1067,37 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
         }
     }
 
-    /// Scrolls so the field is visible above the keyboard.
+    /// The Hörblatt starts listening into a field, or the spoken text grew: the place of the text is shown (a moment
+    /// later, outside the update that showed it).
+    private func followListening(_ id: UUID, text: String) {
+        if listeningField == id && listeningText == text { return }
+        listeningField = id
+        listeningText = text
+        DispatchQueue.main.async { [weak self] in
+            guard let me = self, me.listeningField == id, let f = me.fields[id] else { return }
+            me.revealField(f)
+        }
+    }
+
+    /// Scrolls so the field is visible above the keyboard (and above the answer bar). A field higher than the view
+    /// (the writing of a Schreibblatt) shows the place where the text goes on: the cursor, else the end of the text.
     private func revealField(_ f: PageCanvasAnswerField) {
         guard f.superview != nil else { return }
-        let r = f.convert(f.bounds, to: scroller)
+        var r = f.convert(f.bounds, to: scroller)
+        let visible = max(40, scroller.bounds.height - keyboardOverlap)
+        if r.height > visible * 0.7 {
+            let tv = f.textView
+            let place = tv.isFirstResponder ? (tv.selectedTextRange?.end ?? tv.endOfDocument) : tv.endOfDocument
+            let caret = tv.caretRect(for: place)
+            if caret.height > 0 && caret.origin.x.isFinite && caret.origin.y.isFinite {
+                let c = tv.convert(caret, to: scroller)
+                // a line above and below the place (in screen points of the zoomed page)
+                r = CGRect(x: r.minX, y: c.minY - c.height, width: r.width, height: c.height * 3)
+                    .intersection(r)
+                if r.isNull || r.isEmpty { return }
+                if r.width > scroller.bounds.width { r.size.width = scroller.bounds.width }
+            }
+        }
         let b = scroller.bounds.size
         let visibleHeight = max(40, b.height - keyboardOverlap)
         let margin: CGFloat = 24

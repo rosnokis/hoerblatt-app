@@ -20,6 +20,9 @@ final class OwnKeyboard: ObservableObject {
     @Published var digits = false
     /// How many sheets with a keyboard of their own are open (the main window's keyboard then stays hidden).
     @Published private(set) var sheetHosts = 0
+    /// The field typed into lies in a sheet (Schrank, Einstellungen): the keyboard shows there, not in the main window –
+    /// and the other way round (the answer field of the page keeps its keyboard below the sheet).
+    @Published private(set) var targetInSheet = false
     /// Where the keyboard sits in the main window, while it is shown there.
     private(set) var frameInWindow: CGRect?
     /// Apple's keyboard came after all: the own keyboard is not needed any more.
@@ -59,6 +62,8 @@ final class OwnKeyboard: ObservableObject {
     private func began(_ object: UIResponder?) {
         guard let field = object, field is UIKeyInput else { return }
         target = field
+        let inSheet = ownKeyboardInSheet(field as? UIView)
+        if inSheet != targetInSheet { targetInSheet = inSheet }
         guard !systemKeyboardWorks else { return }
         shift = !((field as? UIKeyInput)?.hasText ?? false)
         digits = false
@@ -172,7 +177,7 @@ private struct OwnKeyboardHost: View {
         // (a view that is always there: the sheet must count itself even while no keyboard shows)
         VStack(spacing: 0) {
             Color.clear.frame(height: 0)
-            if keyboard.visible && (inSheet || keyboard.sheetHosts == 0) {
+            if keyboard.visible && inSheet == keyboard.targetInSheet {
                 OwnKeyboardView(keyboard: keyboard)
                     .background(
                         GeometryReader { geo in
@@ -350,4 +355,15 @@ private struct OwnKeyStyle: ButtonStyle {
                     .shadow(color: Color.black.opacity(0.25), radius: 0, x: 0, y: 1)
             )
     }
+}
+
+/// The view lies in a presented sheet (not in the main window's own views).
+@MainActor private func ownKeyboardInSheet(_ view: UIView?) -> Bool {
+    guard let v = view, let root = v.window?.rootViewController else { return false }
+    var vc: UIViewController? = root.presentedViewController
+    while let p = vc {
+        if v.isDescendant(of: p.view) { return true }
+        vc = p.presentedViewController
+    }
+    return false
 }
