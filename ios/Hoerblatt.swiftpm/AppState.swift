@@ -171,6 +171,8 @@ fileprivate let appStatePhotoHint =
     private var busyPrefix = ""
 
     init() {
+        // (a trace of risky steps, for crashes without a message – shown in the Einstellungen after the next start)
+        CrashLog.install()
         _settings = Published(initialValue: AppSettings.load())
         store = PageStore()
         speaker = Speaker()

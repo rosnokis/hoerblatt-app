@@ -15,6 +15,9 @@ struct SettingsView: View {
     @State private var voices: [SettingsVoice] = []
     /// The file of the "Fehlersuche" button, once made.
     @State private var diagnosisURL: URL? = nil
+    /// The trace of the run before (it stopped in the middle of risky steps), until the teacher hides it.
+    @State private var crashSteps: [String]? = CrashLog.previousSteps
+    @State private var crashException: String? = CrashLog.previousException
     /// Selbsttest: its progress while it runs, and the package once made.
     @State private var selfTestStatus: SelfTestStatus? = nil
     @State private var selfTestURLs: [URL] = []
@@ -175,6 +178,30 @@ struct SettingsView: View {
     @MainActor
     private var diagnosisSection: some View {
         Section {
+            if crashSteps != nil || crashException != nil {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Das Hörblatt wurde beim letzten Mal unterbrochen")
+                        .font(.hb(.headline))
+                    Text("Bitte ein Bildschirmfoto davon an den Entwickler schicken.")
+                        .font(.hb(.footnote))
+                        .foregroundColor(.secondary)
+                    if let e = crashException {
+                        Text(e)
+                            .font(.system(size: 11, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                    if let s = crashSteps {
+                        Text(s.joined(separator: "\n"))
+                            .font(.system(size: 11, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                    Button("Ausblenden") {
+                        CrashLog.clear()
+                        crashSteps = nil
+                        crashException = nil
+                    }
+                }
+            }
             Button(action: {
                 if let c = app.active {
                     diagnosisURL = Diagnosis.file(for: c, app: app)

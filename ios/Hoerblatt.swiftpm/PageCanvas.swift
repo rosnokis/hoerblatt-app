@@ -79,6 +79,8 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
     /// Keyboard frame in screen coordinates while it is shown.
     private var keyboardScreenFrame: CGRect?
     private var keyboardOverlap: CGFloat = 0
+    /// Opening the keyboard is waiting for the next turn of the main loop.
+    private var focusScheduled = false
 
     private var overlayKey: PageCanvasOverlayKey?
     private var toolKey: PageCanvasToolKey?
@@ -625,6 +627,7 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
 
     func textViewDidBeginEditing(_ textView: UITextView) {
         guard let f = field(of: textView) else { return }
+        CrashLog.step("Tastatur: Bearbeiten beginnt")
         revealField(f)
     }
 
@@ -914,21 +917,51 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
 
     // MARK: - Keyboard
 
-    /// Opens the keyboard for a field that asked for it, once the view is on screen.
+    /// Opens the keyboard for a field that asked for it, once the view is on screen – a moment later, outside the
+    /// update or layout pass that asked for it (UIKit must not hand out the keyboard in the middle of one).
     private func focusPendingField() {
+        guard window != nil, !focusScheduled, fields.values.contains(where: { $0.focusPending }) else { return }
+        focusScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let me = self else { return }
+            me.focusScheduled = false
+            me.focusPendingNow()
+        }
+    }
+
+    private func focusPendingNow() {
         guard window != nil else { return }
         for f in fields.values where f.focusPending {
             if f.textView.isFirstResponder {
                 f.focusPending = false
-            } else if f.textView.becomeFirstResponder() {
-                f.focusPending = false
-                // the teacher types instead of the child: the word to replace is selected, or the cursor is at its place
-                if let c = controller, c.keyboardAnswer == f.answerId, let sel = c.keyboardSelection {
-                    c.keyboardSelection = nil
-                    let length = ((f.textView.text ?? "") as NSString).length
-                    if sel.location >= 0 && sel.location + sel.length <= length { f.textView.selectedRange = sel }
+                continue
+            }
+            guard f.editable, f.superview != nil, f.window != nil else { continue }
+            if !CrashLog.tracing { CrashLog.begin("Tastatur wird geöffnet") }
+            CrashLog.step("Tastatur: Feld wird aktiv")
+            let ok = f.textView.becomeFirstResponder()
+            CrashLog.step(ok ? "Tastatur: Feld ist aktiv" : "Tastatur: Feld nimmt die Tastatur nicht")
+            guard ok else { continue }
+            f.focusPending = false
+            // the teacher types instead of the child: the word to replace is selected, or the cursor is at its place
+            if let c = controller, c.keyboardAnswer == f.answerId, let sel = c.keyboardSelection {
+                c.keyboardSelection = nil
+                let id = f.answerId
+                DispatchQueue.main.async { [weak self] in
+                    guard let me = self, let field = me.fields[id], field.textView.isFirstResponder else { return }
+                    let length = ((field.textView.text ?? "") as NSString).length
+                    if sel.location >= 0 && sel.location + sel.length <= length {
+                        CrashLog.step("Tastatur: Wort markieren")
+                        field.textView.selectedRange = sel
+                        CrashLog.step("Tastatur: Wort markiert")
+                    }
                 }
-                revealField(f)
+            }
+            CrashLog.step("Tastatur: Feld wird sichtbar geschoben")
+            revealField(f)
+            // (the keyboard slides in meanwhile; only then the steps count as done)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                if CrashLog.tracing { CrashLog.done("Tastatur offen") }
             }
         }
     }
@@ -936,6 +969,7 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
     @objc private func keyboardWillChange(_ note: Notification) {
         guard let value = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue else { return }
         keyboardScreenFrame = value.cgRectValue
+        CrashLog.step("Tastatur erscheint")
         updateKeyboardOverlap()
         if let f = editingField() { revealField(f) }
     }
@@ -1516,6 +1550,7 @@ fileprivate final class PageCanvasAnswerField: UIView {
         let padX = th * 0.15
         let padY = th * 0.06
         if editable {
+            CrashLog.step("Tastatur: Antwort auf Linien – Textfeld legen")
             let inner = CGRect(x: box.minX + padX, y: box.minY + padY, width: max(1, box.width - 2 * padX),
                                height: max(1, box.height - 2 * padY))
             var free: [UIBezierPath] = []

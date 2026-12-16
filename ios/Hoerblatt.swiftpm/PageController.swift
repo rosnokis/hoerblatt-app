@@ -533,10 +533,12 @@ enum PageReadState: Equatable {
     /// or with the cursor where the words would have gone. The same undo step as the listening run.
     func typeInstead(_ id: UUID) {
         guard let app = app, answer(id) != nil else { return }
+        CrashLog.begin("Tastatur-Zeichen angetippt (Lehrkraft tippt)")
         let place = listenPlace?.id == id ? listenPlace : nil
         // (callbacks of this run are ignored from now on)
         listenGeneration += 1
         stopListening()
+        CrashLog.step("Zuhören beendet")
         app.speaker.stop()
         activeAnswer = id
         if let place = place, let i = answerIndex(id) {
@@ -549,7 +551,18 @@ enum PageReadState: Equatable {
             if place.range.location + place.range.length <= length { keyboardSelection = place.range }
         }
         listenPlace = nil
-        keyboardAnswer = id
+        CrashLog.step("Text zurückgesetzt, Tastatur kommt gleich")
+        // the keyboard a moment later: the microphone and the audio session settle first (iPad, Version 92: the
+        // app went down when the keyboard came right away)
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard self.activeAnswer == id, self.answer(id) != nil else {
+                CrashLog.done("Tastatur nicht mehr nötig")
+                return
+            }
+            CrashLog.step("Tastatur wird angefordert")
+            self.keyboardAnswer = id
+        }
     }
 
     /// Radiergummi on an answer: only the word under the finger goes (never the whole text with one tap – teacher:

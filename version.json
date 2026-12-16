@@ -1,17 +1,21 @@
 {
- "number": "92",
- "date": "16.12.2026, 04:41 Uhr",
+ "number": "93",
+ "date": "16.12.2026, 05:18 Uhr",
  "notes": [
+  "Tastatur im Antwortfeld vorsichtiger öffnen, Absturz-Spur in den Einstellungen",
   "Vorschaubilder mit Antworten, mehrere PDFs in den Schrank, Lehrkraft tippt ein Wort beim Zuhören",
   "Neu-Lesen nach Update in den Einstellungen sichtbar, Selbsttest wartet darauf",
   "Große Überschrift über schräger Buchzeile ist eigener Satz, Selbsttest meldet App- und Erkennungs-Version",
   "Gescannte Bücher: Buchkante am unteren Rand ist keine lila Lücke mehr",
   "Gescannte Doppelseiten (PDF quer) links/rechts getrennt lesen, wörtliche Rede ohne Komma als ein Satz",
   "Selbsttest in Teilen bis 25 MB, damit jede ZIP hochgeladen werden kann",
-  "Mappe: Hinweis „Nach rechts/links“ nur im Querformat, kürzer",
-  "Anleitung für Lehrkräfte: Kurzanleitung zuerst, Mappe und Schrank neu erklärt, allgemein formuliert"
+  "Mappe: Hinweis „Nach rechts/links“ nur im Querformat, kürzer"
  ],
  "changes": [
+  {
+   "number": "93",
+   "text": "Tastatur im Antwortfeld vorsichtiger öffnen, Absturz-Spur in den Einstellungen"
+  },
   {
    "number": "92",
    "text": "Vorschaubilder mit Antworten, mehrere PDFs in den Schrank, Lehrkraft tippt ein Wort beim Zuhören"
@@ -247,10 +251,6 @@
   {
    "number": "34",
    "text": "Platzhalter statt Klassenbezeichnung"
-  },
-  {
-   "number": "33",
-   "text": "Tabellen: Wörter in Zellen einzeln vorlesen, Satzende nach kurzer Zeile"
   }
  ]
 }
