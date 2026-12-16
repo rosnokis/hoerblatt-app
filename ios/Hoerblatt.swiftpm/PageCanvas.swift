@@ -222,6 +222,7 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
     // MARK: - SwiftUI side
 
     func configure(controller: PageController, app: AppState, isActive: Bool, onActivate: @escaping () -> Void) {
+        if CrashLog.tracing { CrashLog.step("Seite wird von SwiftUI aufgefrischt") }
         self.onActivate = onActivate
         isActivePage = isActive
         if self.app !== app {
@@ -311,6 +312,7 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
     /// Brings everything in line with the controller and the app; cheap when nothing changed.
     private func applyState() {
         guard let c = controller, let a = app else { return }
+        if CrashLog.tracing { CrashLog.step("Seite folgt dem Zustand") }
         let mode = a.mode
         let s = a.settings
         let th = pageCanvasTextHeight(c.page)

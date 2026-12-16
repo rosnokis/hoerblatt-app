@@ -38,6 +38,7 @@ enum CrashLog {
         try? FileManager.default.removeItem(at: exceptionURL)
         crashLogPreviousHandler = NSGetUncaughtExceptionHandler()
         NSSetUncaughtExceptionHandler(crashLogExceptionHandler)
+        crashLogPrepareStack()
         startWatchdog()
     }
 
@@ -54,9 +55,16 @@ enum CrashLog {
                     hanging = true
                     let text = crashLogShared.text() + "… danach reagierte das Hörblatt nicht mehr (hängt)\n"
                     try? text.write(to: stepsURL, atomically: false, encoding: .utf8)
+                    // where the main thread is stuck: twice, 1 s apart (the same twice = it waits; else a loop)
+                    let first = crashLogMainStack() ?? "(nicht lesbar)\n"
+                    Thread.sleep(forTimeInterval: 1)
+                    let second = crashLogMainStack() ?? "(nicht lesbar)\n"
+                    let stack = "Hänger – hier steckte das Hörblatt:\n" + first + "\n1 s später:\n" + second
+                    try? stack.write(to: exceptionURL, atomically: false, encoding: .utf8)
                 } else if silent < 1 && hanging {
                     // (it went on after all: a short stall, no hang)
                     hanging = false
+                    try? FileManager.default.removeItem(at: exceptionURL)
                     let text = crashLogShared.text() + "… nach einer Pause ging es weiter " + crashLogDone + "\n"
                     try? text.write(to: stepsURL, atomically: false, encoding: .utf8)
                 }
@@ -156,3 +164,43 @@ fileprivate final class CrashLogShared {
 }
 
 fileprivate let crashLogShared = CrashLogShared()
+
+// Where the main thread hangs: the watchdog sends it a signal, the main thread writes its own call stack into a file
+// (`backtrace_symbols_fd` writes straight to the file, nothing is allocated). Only used once the app hangs anyway.
+#if canImport(Darwin)
+fileprivate var crashLogMainThread: pthread_t? = nil
+fileprivate var crashLogStackFD: Int32 = -1
+fileprivate let crashLogFrames = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: 128)
+
+fileprivate func crashLogStackHandler(_ sig: Int32) {
+    let fd = crashLogStackFD
+    if fd < 0 { return }
+    let n = backtrace(crashLogFrames, 128)
+    backtrace_symbols_fd(crashLogFrames, n, fd)
+}
+
+/// On the main thread, at start.
+fileprivate func crashLogPrepareStack() {
+    crashLogMainThread = pthread_self()
+    crashLogStackFD = -1
+    crashLogFrames.initialize(repeating: nil, count: 128)
+    signal(SIGUSR2, crashLogStackHandler)
+}
+
+/// On the watchdog thread: the main thread's call stack as text.
+fileprivate func crashLogMainStack() -> String? {
+    guard let main = crashLogMainThread else { return nil }
+    let path = NSTemporaryDirectory() + "hoerblatt-stapel.txt"
+    let fd = open(path, O_CREAT | O_TRUNC | O_WRONLY, 0o644)
+    if fd < 0 { return nil }
+    crashLogStackFD = fd
+    pthread_kill(main, SIGUSR2)
+    Thread.sleep(forTimeInterval: 0.5)
+    crashLogStackFD = -1
+    close(fd)
+    return try? String(contentsOfFile: path, encoding: .utf8)
+}
+#else
+fileprivate func crashLogPrepareStack() {}
+fileprivate func crashLogMainStack() -> String? { return nil }
+#endif

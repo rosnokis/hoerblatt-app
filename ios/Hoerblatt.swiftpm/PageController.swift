@@ -1145,7 +1145,9 @@ enum PageReadState: Equatable {
     func endTyping() {
         CrashLog.step("Seite angetippt: Tippen endet")
         keyboardAnswer = nil
+        CrashLog.step("Tippen endet: Feld frei")
         save()
+        CrashLog.step("Tippen endet: gespeichert")
     }
 
     /// The bar moves away from a field: stop listening to it, drop it if it stayed empty.

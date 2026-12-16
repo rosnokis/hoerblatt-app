@@ -176,6 +176,13 @@ struct SettingsView: View {
         }
     }
 
+    /// Steps and stack of the interrupted run as one text (to copy or send; no answers in it).
+    private func crashReportText() -> String {
+        let version = "Version " + BuildInfo.number + "\n"
+        let steps = (crashSteps ?? []).joined(separator: "\n")
+        return version + steps + "\n\n" + (crashException ?? "")
+    }
+
     /// Fehlersuche: a file about the open page for the developer.
     @MainActor
     private var diagnosisSection: some View {
@@ -196,6 +203,9 @@ struct SettingsView: View {
                         Text(s.joined(separator: "\n"))
                             .font(.system(size: 11, design: .monospaced))
                             .textSelection(.enabled)
+                    }
+                    ShareLink(item: crashReportText(), subject: Text("Hörblatt Fehlersuche")) {
+                        Label("Als Text teilen (für den Entwickler)", systemImage: "square.and.arrow.up")
                     }
                     Button("Ausblenden") {
                         CrashLog.clear()
