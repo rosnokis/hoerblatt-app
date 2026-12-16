@@ -532,8 +532,11 @@ enum PageReadState: Equatable {
     /// in this run goes away again; the keyboard opens with the word being spoken anew selected (typing replaces it),
     /// or with the cursor where the words would have gone. The same undo step as the listening run.
     func typeInstead(_ id: UUID) {
-        guard let app = app, answer(id) != nil else { return }
         CrashLog.begin("Tastatur-Zeichen angetippt (Lehrkraft tippt)")
+        guard let app = app, answer(id) != nil else {
+            CrashLog.done("kein Feld")
+            return
+        }
         let place = listenPlace?.id == id ? listenPlace : nil
         // (callbacks of this run are ignored from now on)
         listenGeneration += 1
@@ -550,6 +553,11 @@ enum PageReadState: Equatable {
             let length = (place.original as NSString).length
             if place.range.location + place.range.length <= length { keyboardSelection = place.range }
         }
+        var where_ = "keine"
+        if let p = place {
+            where_ = "\(p.range.location)+\(p.range.length) von \((p.original as NSString).length) Zeichen"
+        }
+        CrashLog.step("Stelle: " + where_ + ", jetzt \(((answer(id)?.text ?? "") as NSString).length) Zeichen")
         listenPlace = nil
         CrashLog.step("Text zurückgesetzt, Tastatur kommt gleich")
         // the keyboard a moment later: the microphone and the audio session settle first (iPad, Version 92: the

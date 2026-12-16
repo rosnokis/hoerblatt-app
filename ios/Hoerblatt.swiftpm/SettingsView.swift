@@ -18,6 +18,8 @@ struct SettingsView: View {
     /// The trace of the run before (it stopped in the middle of risky steps), until the teacher hides it.
     @State private var crashSteps: [String]? = CrashLog.previousSteps
     @State private var crashException: String? = CrashLog.previousException
+    /// Steps of this run (keyboard), shown under Fehlersuche.
+    @State private var recentSteps: [String] = CrashLog.recentSteps
     /// Selbsttest: its progress while it runs, and the package once made.
     @State private var selfTestStatus: SelfTestStatus? = nil
     @State private var selfTestURLs: [URL] = []
@@ -200,6 +202,13 @@ struct SettingsView: View {
                         crashSteps = nil
                         crashException = nil
                     }
+                }
+            }
+            if !recentSteps.isEmpty {
+                DisclosureGroup("Tastatur: letzte Schritte (\(recentSteps.count))") {
+                    Text(recentSteps.suffix(40).joined(separator: "\n"))
+                        .font(.system(size: 11, design: .monospaced))
+                        .textSelection(.enabled)
                 }
             }
             Button(action: {

@@ -46,16 +46,20 @@ enum CrashLog {
         step(text)
     }
 
-    /// One step, written at once (the file survives the app being torn down right after); only between `begin`
-    /// and `done`.
+    /// One step: kept for the Einstellungen of this run (`recentSteps`), and between `begin` and `done` also written
+    /// at once to the file (it survives the app being torn down right after).
     static func step(_ text: String) {
-        guard tracing else { return }
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss.SSS"
         steps.append(f.string(from: Date()) + "  " + text)
-        if steps.count > 40 { steps.removeFirst(steps.count - 40) }
-        try? (steps.joined(separator: "\n") + "\n").write(to: stepsURL, atomically: false, encoding: .utf8)
+        if steps.count > 60 { steps.removeFirst(steps.count - 60) }
+        if tracing {
+            try? (steps.joined(separator: "\n") + "\n").write(to: stepsURL, atomically: false, encoding: .utf8)
+        }
     }
+
+    /// The steps of this run (newest last), for the Einstellungen.
+    static var recentSteps: [String] { return steps }
 
     /// The risky steps went through.
     static func done(_ text: String) {

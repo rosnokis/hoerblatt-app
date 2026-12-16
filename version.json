@@ -1,17 +1,21 @@
 {
- "number": "93",
- "date": "16.12.2026, 05:18 Uhr",
+ "number": "94",
+ "date": "16.12.2026, 05:44 Uhr",
  "notes": [
+  "Tastatur im Antwortfeld: Fenster aktiv machen, Feld gibt Tastatur sicher ab, Schritte in den Einstellungen sichtbar",
   "Tastatur im Antwortfeld vorsichtiger öffnen, Absturz-Spur in den Einstellungen",
   "Vorschaubilder mit Antworten, mehrere PDFs in den Schrank, Lehrkraft tippt ein Wort beim Zuhören",
   "Neu-Lesen nach Update in den Einstellungen sichtbar, Selbsttest wartet darauf",
   "Große Überschrift über schräger Buchzeile ist eigener Satz, Selbsttest meldet App- und Erkennungs-Version",
   "Gescannte Bücher: Buchkante am unteren Rand ist keine lila Lücke mehr",
   "Gescannte Doppelseiten (PDF quer) links/rechts getrennt lesen, wörtliche Rede ohne Komma als ein Satz",
-  "Selbsttest in Teilen bis 25 MB, damit jede ZIP hochgeladen werden kann",
-  "Mappe: Hinweis „Nach rechts/links“ nur im Querformat, kürzer"
+  "Selbsttest in Teilen bis 25 MB, damit jede ZIP hochgeladen werden kann"
  ],
  "changes": [
+  {
+   "number": "94",
+   "text": "Tastatur im Antwortfeld: Fenster aktiv machen, Feld gibt Tastatur sicher ab, Schritte in den Einstellungen sichtbar"
+  },
   {
    "number": "93",
    "text": "Tastatur im Antwortfeld vorsichtiger öffnen, Absturz-Spur in den Einstellungen"
@@ -247,10 +251,6 @@
   {
    "number": "35",
    "text": "Selbsttest: ganzes Heft automatisch prüfen (App) und auswerten (selftest.py)"
-  },
-  {
-   "number": "34",
-   "text": "Platzhalter statt Klassenbezeichnung"
   }
  ]
 }

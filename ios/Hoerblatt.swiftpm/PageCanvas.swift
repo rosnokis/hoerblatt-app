@@ -202,6 +202,13 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
                                                name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillHide(_:)),
                                                name: UIResponder.keyboardWillHideNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardDidShow(_:)),
+                                               name: UIResponder.keyboardDidShowNotification, object: nil)
+    }
+
+    @objc private func keyboardDidShow(_ note: Notification) {
+        let r = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .zero
+        CrashLog.step("Tastatur ist da: \(Int(r.minX)),\(Int(r.minY)) \(Int(r.width))×\(Int(r.height))")
     }
 
     // MARK: - SwiftUI side
@@ -633,6 +640,7 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
 
     func textViewDidEndEditing(_ textView: UITextView) {
         guard controller != nil, let f = field(of: textView) else { return }
+        CrashLog.step("Tastatur: Bearbeiten endet")
         let id = f.answerId
         // The keyboard was closed: the field is plain again until it is tapped. Set a moment later,
         // because this can run inside a SwiftUI update, where published state must not change.
@@ -938,10 +946,25 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
             }
             guard f.editable, f.superview != nil, f.window != nil else { continue }
             if !CrashLog.tracing { CrashLog.begin("Tastatur wird geöffnet") }
-            CrashLog.step("Tastatur: Feld wird aktiv")
-            let ok = f.textView.becomeFirstResponder()
+            let tv = f.textView
+            CrashLog.step("Tastatur: Feld wird aktiv (bearbeitbar \(tv.isEditable), versteckt \(tv.isHidden), "
+                          + "Größe \(Int(tv.bounds.width))×\(Int(tv.bounds.height)), Hauptfenster \(window?.isKeyWindow ?? false))")
+            // (the keyboard comes only to the key window)
+            if let w = window, !w.isKeyWindow { w.makeKey() }
+            let ok = tv.becomeFirstResponder()
             CrashLog.step(ok ? "Tastatur: Feld ist aktiv" : "Tastatur: Feld nimmt die Tastatur nicht")
             guard ok else { continue }
+            tv.reloadInputViews()
+            let fid = f.answerId
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                guard let me = self, let field = me.fields[fid] else { return }
+                let t = field.textView
+                var kb = "nein"
+                if let k = me.keyboardScreenFrame { kb = String(Int(k.height)) + " hoch" }
+                let key = me.window?.isKeyWindow ?? false
+                CrashLog.step("Nach 1 s: Feld aktiv \(t.isFirstResponder), bearbeitbar \(t.isEditable), "
+                              + "Tastatur gemeldet " + kb + ", Hauptfenster \(key), Fenster \(t.window != nil)")
+            }
             f.focusPending = false
             // the teacher types instead of the child: the word to replace is selected, or the cursor is at its place
             if let c = controller, c.keyboardAnswer == f.answerId, let sel = c.keyboardSelection {
@@ -975,6 +998,7 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
     }
 
     @objc private func keyboardWillHide(_ note: Notification) {
+        CrashLog.step("Tastatur geht weg")
         keyboardScreenFrame = nil
         updateKeyboardOverlap()
     }
@@ -1478,8 +1502,10 @@ fileprivate final class PageCanvasAnswerField: UIView {
             textView.isSelectable = newEditable
             isUserInteractionEnabled = newEditable
             focusPending = newEditable
-            if !newEditable && textView.isFirstResponder { textView.resignFirstResponder() }
+            CrashLog.step(newEditable ? "Feld: zum Tippen bereit" : "Feld: Tippen aus")
         }
+        // (a field no longer typed into lets the keyboard go – also when it was still holding it from before)
+        if !newEditable && textView.isFirstResponder { textView.resignFirstResponder() }
 
         let line = max(2, th * 0.06)
         let fill = listening ? PageCanvasPalette.answerListening : PageCanvasPalette.answerBackground
