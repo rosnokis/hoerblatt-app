@@ -170,7 +170,7 @@ private struct OwnKeyboardHost: View {
                         GeometryReader { geo in
                             Color.clear
                                 .onAppear { report(geo.frame(in: .global)) }
-                                .onChange(of: geo.frame(in: .global)) { report($0) }
+                                .onChange(of: geo.frame(in: .global)) { _, new in report(new) }
                                 .onDisappear { report(nil) }
                         }
                     )
@@ -201,57 +201,15 @@ private struct OwnKeyboardView: View {
         ["&", "@", "#", "*", "<", ">", ";", "_"],
     ]
 
+    // (built from small parts with fixed types: one large expression was too much for the compiler on the iPad)
+    private static let gap: CGFloat = 6
+    private static let keyHeight: CGFloat = 54
+
     var body: some View {
         GeometryReader { geo in
-            let gap: CGFloat = 6
-            let unit = min(76, (geo.size.width - 24 - gap * 10) / 11)
-            let rows = keyboard.digits ? Self.numbers : Self.letters
-            VStack(spacing: gap) {
-                row(rows[0], unit: unit, gap: gap)
-                row(rows[1], unit: unit, gap: gap)
-                HStack(spacing: gap) {
-                    if keyboard.digits {
-                        key(width: unit * 1.5, gap: gap, units: 1.5) { keyboard.digits = false } label: {
-                            Text("abc").font(.hb(20, weight: .semibold))
-                        }
-                    } else {
-                        key(width: unit * 1.5, gap: gap, units: 1.5, lit: keyboard.shift) { keyboard.shift.toggle() } label: {
-                            SwiftUI.Image(systemName: keyboard.shift ? "shift.fill" : "shift").font(.system(size: 24))
-                        }
-                    }
-                    ForEach(rows[2], id: \.self) { c in
-                        letterKey(c, unit: unit)
-                    }
-                    key(width: unit * 1.5, gap: gap, units: 1.5) { keyboard.deleteBackward() } label: {
-                        SwiftUI.Image(systemName: "delete.left").font(.system(size: 24))
-                    }
-                    .accessibilityLabel("Löschen")
-                }
-                HStack(spacing: gap) {
-                    key(width: unit * 1.5, gap: gap, units: 1.5) { keyboard.digits.toggle() } label: {
-                        Text(keyboard.digits ? "abc" : "123").font(.hb(20, weight: .semibold))
-                    }
-                    letterKey(",", unit: unit)
-                    letterKey(".", unit: unit)
-                    key(width: unit * 3.5, gap: gap, units: 3.5) { keyboard.space() } label: {
-                        Text(" ")
-                    }
-                    .accessibilityLabel("Leerzeichen")
-                    letterKey("?", unit: unit)
-                    letterKey("!", unit: unit)
-                    key(width: unit * 2, gap: gap, units: 2, done: true) { keyboard.done() } label: {
-                        HStack(spacing: 6) {
-                            SwiftUI.Image(systemName: "checkmark")
-                            Text("Fertig")
-                        }
-                        .font(.hb(20, weight: .semibold))
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, 10)
+            keys(unit: Self.unitFor(width: geo.size.width))
         }
-        .frame(height: 4 * 54 + 3 * 6 + 10 + 14)
+        .frame(height: Self.keyHeight * 4 + Self.gap * 3 + 24)
         .padding(.bottom, 4)
         .background(Color(red: 0.82, green: 0.84, blue: 0.86).ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) {
@@ -259,29 +217,104 @@ private struct OwnKeyboardView: View {
         }
     }
 
-    private func row(_ keys: [String], unit: CGFloat, gap: CGFloat) -> some View {
-        HStack(spacing: gap) {
+    private static func unitFor(width: CGFloat) -> CGFloat {
+        let free: CGFloat = width - 24 - gap * 10
+        let unit: CGFloat = free / 11
+        return Swift.min(CGFloat(76), unit)
+    }
+
+    private func keys(unit: CGFloat) -> some View {
+        let rows: [[String]] = keyboard.digits ? Self.numbers : Self.letters
+        return VStack(spacing: Self.gap) {
+            letterRow(rows[0], unit: unit)
+            letterRow(rows[1], unit: unit)
+            thirdRow(rows[2], unit: unit)
+            bottomRow(unit: unit)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 10)
+    }
+
+    private func letterRow(_ keys: [String], unit: CGFloat) -> some View {
+        HStack(spacing: Self.gap) {
             ForEach(keys, id: \.self) { c in
                 letterKey(c, unit: unit)
             }
         }
     }
 
-    private func letterKey(_ c: String, unit: CGFloat) -> some View {
-        let shown = keyboard.shift && !keyboard.digits ? c.uppercased() : c
-        return key(width: unit, gap: 0, units: 1) { keyboard.type(c) } label: {
-            // ("ß" upper-cased is "SS": the key keeps showing ß)
-            Text(c == "ß" ? "ß" : shown).font(.hb(26))
+    private func thirdRow(_ keys: [String], unit: CGFloat) -> some View {
+        HStack(spacing: Self.gap) {
+            shiftKey(unit: unit)
+            ForEach(keys, id: \.self) { c in
+                letterKey(c, unit: unit)
+            }
+            symbolKey("delete.left", units: 1.5, unit: unit) { keyboard.deleteBackward() }
+                .accessibilityLabel("Löschen")
         }
     }
 
-    private func key<L: View>(width: CGFloat, gap: CGFloat, units: CGFloat, lit: Bool = false, done: Bool = false,
-                              action: @escaping () -> Void, @ViewBuilder label: () -> L) -> some View {
-        // (a key over several units also covers the gaps between them)
-        let w = width + gap * max(0, units - 1)
-        return Button(action: action) {
-            label()
-                .frame(width: w, height: 54)
+    private func shiftKey(unit: CGFloat) -> AnyView {
+        if keyboard.digits {
+            return AnyView(textKey("abc", units: 1.5, unit: unit) { keyboard.digits = false })
+        }
+        let symbol: String = keyboard.shift ? "shift.fill" : "shift"
+        return AnyView(symbolKey(symbol, units: 1.5, unit: unit, lit: keyboard.shift) { keyboard.shift.toggle() })
+    }
+
+    private func bottomRow(unit: CGFloat) -> some View {
+        let switchTitle: String = keyboard.digits ? "abc" : "123"
+        return HStack(spacing: Self.gap) {
+            textKey(switchTitle, units: 1.5, unit: unit) { keyboard.digits.toggle() }
+            letterKey(",", unit: unit)
+            letterKey(".", unit: unit)
+            textKey(" ", units: 3.5, unit: unit) { keyboard.space() }
+                .accessibilityLabel("Leerzeichen")
+            letterKey("?", unit: unit)
+            letterKey("!", unit: unit)
+            doneKey(unit: unit)
+        }
+    }
+
+    /// Width of a key over several units (it also covers the gaps between them).
+    private func keyWidth(_ units: CGFloat, unit: CGFloat) -> CGFloat {
+        let extra: CGFloat = Self.gap * Swift.max(0, units - 1)
+        return unit * units + extra
+    }
+
+    private func letterKey(_ c: String, unit: CGFloat) -> some View {
+        // ("ß" upper-cased is "SS": the key keeps showing ß)
+        let upper: Bool = keyboard.shift && !keyboard.digits && c != "ß"
+        let shown: String = upper ? c.uppercased() : c
+        let face = Text(shown).font(.hb(26))
+        return keyButton(face, width: unit, lit: false, done: false) { keyboard.type(c) }
+    }
+
+    private func textKey(_ title: String, units: CGFloat, unit: CGFloat, action: @escaping () -> Void) -> some View {
+        let face = Text(title).font(.hb(20, weight: .semibold))
+        return keyButton(face, width: keyWidth(units, unit: unit), lit: false, done: false, action: action)
+    }
+
+    private func symbolKey(_ name: String, units: CGFloat, unit: CGFloat, lit: Bool = false,
+                           action: @escaping () -> Void) -> some View {
+        let face = SwiftUI.Image(systemName: name).font(.system(size: 24))
+        return keyButton(face, width: keyWidth(units, unit: unit), lit: lit, done: false, action: action)
+    }
+
+    private func doneKey(unit: CGFloat) -> some View {
+        let face = HStack(spacing: 6) {
+            SwiftUI.Image(systemName: "checkmark")
+            Text("Fertig")
+        }
+        .font(.hb(20, weight: .semibold))
+        return keyButton(face, width: keyWidth(2, unit: unit), lit: false, done: true) { keyboard.done() }
+    }
+
+    private func keyButton<F: View>(_ face: F, width: CGFloat, lit: Bool, done: Bool,
+                                    action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            face
+                .frame(width: width, height: Self.keyHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(OwnKeyStyle(lit: lit, done: done))
@@ -293,13 +326,19 @@ private struct OwnKeyStyle: ButtonStyle {
     let done: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        let base: Color = done ? Color(red: 37.0 / 255, green: 99.0 / 255, blue: 235.0 / 255)
-            : (lit ? Color(red: 0.62, green: 0.66, blue: 0.72) : .white)
-        configuration.label
-            .foregroundColor(done ? .white : Color(red: 30.0 / 255, green: 41.0 / 255, blue: 59.0 / 255))
+        let blue = Color(red: 0.145, green: 0.388, blue: 0.922)
+        let grey = Color(red: 0.62, green: 0.66, blue: 0.72)
+        let ink = Color(red: 0.118, green: 0.161, blue: 0.231)
+        var base: Color = lit ? grey : Color.white
+        if done { base = blue }
+        let pressed = Color(red: 0.7, green: 0.73, blue: 0.77)
+        let fill: Color = configuration.isPressed ? pressed : base
+        let text: Color = done ? Color.white : ink
+        return configuration.label
+            .foregroundColor(text)
             .background(
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(configuration.isPressed ? Color(red: 0.7, green: 0.73, blue: 0.77) : base)
+                    .fill(fill)
                     .shadow(color: Color.black.opacity(0.25), radius: 0, x: 0, y: 1)
             )
     }

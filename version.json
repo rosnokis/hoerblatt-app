@@ -1,17 +1,21 @@
 {
- "number": "95",
- "date": "16.12.2026, 05:59 Uhr",
+ "number": "96",
+ "date": "16.12.2026, 06:11 Uhr",
  "notes": [
+  "Eigene Tastatur in kleine Teile zerlegt (Übersetzungsfehler am iPad)",
   "Eigene Tastatur, weil Apples Tastatur in Playgrounds-Apps seit iPadOS 27 nicht kommt",
   "Tastatur im Antwortfeld: Fenster aktiv machen, Feld gibt Tastatur sicher ab, Schritte in den Einstellungen sichtbar",
   "Tastatur im Antwortfeld vorsichtiger öffnen, Absturz-Spur in den Einstellungen",
   "Vorschaubilder mit Antworten, mehrere PDFs in den Schrank, Lehrkraft tippt ein Wort beim Zuhören",
   "Neu-Lesen nach Update in den Einstellungen sichtbar, Selbsttest wartet darauf",
   "Große Überschrift über schräger Buchzeile ist eigener Satz, Selbsttest meldet App- und Erkennungs-Version",
-  "Gescannte Bücher: Buchkante am unteren Rand ist keine lila Lücke mehr",
-  "Gescannte Doppelseiten (PDF quer) links/rechts getrennt lesen, wörtliche Rede ohne Komma als ein Satz"
+  "Gescannte Bücher: Buchkante am unteren Rand ist keine lila Lücke mehr"
  ],
  "changes": [
+  {
+   "number": "96",
+   "text": "Eigene Tastatur in kleine Teile zerlegt (Übersetzungsfehler am iPad)"
+  },
   {
    "number": "95",
    "text": "Eigene Tastatur, weil Apples Tastatur in Playgrounds-Apps seit iPadOS 27 nicht kommt"
@@ -247,10 +251,6 @@
   {
    "number": "37",
    "text": "Erster Selbsttest ausgewertet: falsche Lücken in Wörtern, Überschriften nach Farbe, A/B-Aufgaben, Symbol-Beschriftungen"
-  },
-  {
-   "number": "36",
-   "text": "Selbsttest auch für Fotos vorbereitet (offenes Foto / alle Fotos)"
   }
  ]
 }
