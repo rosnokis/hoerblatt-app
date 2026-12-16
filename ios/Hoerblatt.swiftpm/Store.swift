@@ -3,7 +3,8 @@ import UIKit
 import Combine
 
 // The Mappe: every photographed page with everything the child did on it, kept only on this device.
-// Documents/Mappe/<uuid>/{page.json, image.jpg, thumb.jpg}, the list in Documents/Mappe/index.json.
+// Documents/Mappe/<uuid>/{page.json, image.jpg, thumb.jpg, preview.jpg}, the list in Documents/Mappe/index.json.
+// thumb.jpg is the bare photo; preview.jpg shows the answers, marks and pen strokes too (what the tiles show).
 // Errors are ignored quietly: a missing file means a missing page, never a crash.
 // Deleted pages and Hefte go to the Papierkorb (Documents/Mappe/Papierkorb/<page uuid>/…, list in trash.json) and are
 // deleted for good after 30 days; only the teacher sees it (Einstellungen).
@@ -33,6 +34,8 @@ struct TrashItem: Codable, Identifiable, Hashable {
     @Published private(set) var trash: [TrashItem] = []
     /// What lies with the child today, and the subjects (only teachers see them).
     @Published private(set) var shelf = Shelf()
+    /// Grows when a preview changes (the tiles are drawn anew).
+    @Published private(set) var previewGeneration = 0
 
     /// Days a deleted page stays in the Papierkorb.
     static let trashDays = 30
@@ -271,7 +274,12 @@ struct TrashItem: Codable, Identifiable, Hashable {
             if let data = thumb.jpegData(compressionQuality: 0.8) {
                 try? data.write(to: dir.appendingPathComponent("thumb.jpg"), options: .atomic)
             }
-            thumbs.setObject(thumb, forKey: page.id as NSUUID)
+            // (a page read again keeps its preview with the answers)
+            if hasPreview(page.id) {
+                thumbs.removeObject(forKey: page.id as NSUUID)
+            } else {
+                thumbs.setObject(thumb, forKey: page.id as NSUUID)
+            }
         }
         // page.json last: a folder without it is an unfinished page and is not listed
         storeWrite(page, to: dir.appendingPathComponent("page.json"))
@@ -302,14 +310,17 @@ struct TrashItem: Codable, Identifiable, Hashable {
         return UIImage(data: data, scale: 1)
     }
 
-    /// About 300 px on the long side; made again from the page image when thumb.jpg is missing.
-    /// For a Heft: its first page.
+    /// About 300 px on the long side, with the answers, marks and pen strokes (preview.jpg); without these the
+    /// bare photo (thumb.jpg, made again from the page image when missing). For a Heft: its first page.
     func thumbnail(_ id: UUID) -> UIImage? {
         if let h = heft(id), let first = h.pages.first { return thumbnail(first) }
         if let cached = thumbs.object(forKey: id as NSUUID) { return cached }
         let url = pageFolder(id).appendingPathComponent("thumb.jpg")
         var thumb: UIImage? = nil
-        if let data = try? Data(contentsOf: url) {
+        if let data = try? Data(contentsOf: pageFolder(id).appendingPathComponent("preview.jpg")) {
+            thumb = UIImage(data: data, scale: 1)
+        }
+        if thumb == nil, let data = try? Data(contentsOf: url) {
             thumb = UIImage(data: data, scale: 1)
         }
         if thumb == nil, let image = loadImage(id), let made = storeMakeThumb(image) {
@@ -322,6 +333,29 @@ struct TrashItem: Codable, Identifiable, Hashable {
             thumbs.setObject(t, forKey: id as NSUUID)
         }
         return thumb
+    }
+
+    /// The page has a preview with what the child did (or one was not needed: nothing done yet).
+    func hasPreview(_ id: UUID) -> Bool {
+        return FileManager.default.fileExists(atPath: pageFolder(id).appendingPathComponent("preview.jpg").path)
+    }
+
+    /// The tiles (Mappe, strip, Schrank, Papierkorb) show the page with its answers, marks and pen strokes
+    /// (teacher, December 2026: empty sheets all looked white). `picture`: the finished page (Exporter.render).
+    func setPreview(_ id: UUID, picture: UIImage) {
+        let dir = pageFolder(id)
+        guard FileManager.default.fileExists(atPath: dir.path), let small = storeMakeThumb(picture),
+              let data = small.jpegData(compressionQuality: 0.8) else { return }
+        try? data.write(to: dir.appendingPathComponent("preview.jpg"), options: .atomic)
+        thumbs.setObject(small, forKey: id as NSUUID)
+        previewGeneration += 1
+    }
+
+    /// Nothing done on the page yet: its photo is the preview (so it is not looked at again).
+    func setPlainPreview(_ id: UUID) {
+        let dir = pageFolder(id)
+        try? FileManager.default.copyItem(at: dir.appendingPathComponent("thumb.jpg"),
+                                          to: dir.appendingPathComponent("preview.jpg"))
     }
 
     /// A page into the Papierkorb (`toTrash` false: for good, e.g. a page read for a Heft deleted meanwhile).
@@ -373,7 +407,9 @@ struct TrashItem: Codable, Identifiable, Hashable {
     func trashThumbnail(_ item: TrashItem) -> UIImage? {
         guard let first = item.pages.first else { return nil }
         let dir = trashFolder.appendingPathComponent(first.uuidString, isDirectory: true)
-        if let data = try? Data(contentsOf: dir.appendingPathComponent("thumb.jpg")) { return UIImage(data: data, scale: 1) }
+        for name in ["preview.jpg", "thumb.jpg"] {
+            if let data = try? Data(contentsOf: dir.appendingPathComponent(name)) { return UIImage(data: data, scale: 1) }
+        }
         return nil
     }
 

@@ -104,7 +104,7 @@ struct ShelfView: View {
     private func actionsSection(outCount: Int) -> some View {
         Section {
             Button(action: {
-                app.choosePDFFromShelf()
+                app.choosePDFFromShelf(subject: filter)
             }) {
                 SwiftUI.Label("PDF öffnen (Heft)", systemImage: "doc.richtext")
             }

@@ -152,6 +152,8 @@ fileprivate let appStatePhotoHint =
     private var problemAnswer: CheckedContinuation<Bool, Never>? = nil
     /// Grows when a reading ends, so late progress reports are dropped.
     private var progressRun = 0
+    /// Several PDFs from the Schrank go into this subject.
+    private var pdfSubject: String? = nil
     /// Open PDFs of Hefte with pages still to read.
     private var heftDocs: [UUID: PDFDocument] = [:]
     private var heftReading = false
@@ -250,6 +252,27 @@ fileprivate let appStatePhotoHint =
             self.dropMissingPages()
             self.startHeftReading()
             self.startRereading()
+            self.makeMissingPreviews()
+        }
+    }
+
+    /// Pages from before the previews (December 2026) get one with their answers, quietly, one after another.
+    private func makeMissingPreviews() {
+        Task { @MainActor in
+            for info in self.store.pages where !self.store.hasPreview(info.id) {
+                guard let page = self.store.loadPage(info.id) else { continue }
+                let done = page.answers.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                    || !page.marks.isEmpty || !page.drawing.isEmpty
+                if !done {
+                    self.store.setPlainPreview(info.id)
+                } else if let c = self.openController(info.id) {
+                    c.makePreview()
+                } else if let image = self.store.loadImage(info.id) {
+                    let c = PageController(page: page, image: image, app: self)
+                    self.store.setPreview(info.id, picture: Exporter.render(c))
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
         }
     }
 
@@ -488,20 +511,40 @@ fileprivate let appStatePhotoHint =
     }
 
     /// From the Dateien picker: the file is copied (it may sit in a cloud folder) and read page by page.
-    func pickedPDF(_ result: Result<URL, Error>) {
+    /// One PDF is handed out and opened at once; several (teacher, December 2026) go into the Schrank, into the
+    /// subject shown there, and are read one after the other – the Schrank opens again afterwards.
+    func pickedPDF(_ result: Result<[URL], Error>) {
         showPDFPicker = false
-        guard case .success(let url) = result else { return }
-        let scoped = url.startAccessingSecurityScopedResource()
-        let data = try? Data(contentsOf: url)
-        if scoped { url.stopAccessingSecurityScopedResource() }
-        guard let pdf = data, !processing else {
-            if data == nil { say("Diese Datei kann ich nicht öffnen.") }
-            return
-        }
+        let subject = pdfSubject
+        pdfSubject = nil
+        guard case .success(let urls) = result, !urls.isEmpty, !processing else { return }
         processing = true
-        let name = url.deletingPathExtension().lastPathComponent
         Task { @MainActor in
-            await self.readHeft(pdf, name: name)
+            if urls.count == 1 {
+                if let pdf = appStateReadFile(urls[0]) {
+                    await self.readHeft(pdf, name: urls[0].deletingPathExtension().lastPathComponent)
+                } else {
+                    self.say("Diese Datei kann ich nicht öffnen.")
+                }
+            } else {
+                // (one after the other: only one PDF in memory at a time)
+                var stored = 0
+                for (k, url) in urls.enumerated() {
+                    let name = url.deletingPathExtension().lastPathComponent
+                    guard let pdf = appStateReadFile(url) else {
+                        self.say(appStateHeftTitle(name) + " kann ich nicht öffnen.")
+                        continue
+                    }
+                    if await self.readHeft(pdf, name: name, intoShelf: (k + 1, urls.count), subject: subject) {
+                        stored += 1
+                    }
+                }
+                self.busy = nil
+                self.say(stored == 1 ? "Eine PDF liegt im Schrank." : "\(stored) PDFs liegen im Schrank.")
+                // (their other pages are read in the background as usual)
+                self.startHeftReading()
+                self.presentSoon(.shelf)
+            }
             self.processing = false
         }
     }
@@ -564,7 +607,8 @@ fileprivate let appStatePhotoHint =
         pendingDelete = info
         let what = store.heft(info.id) != nil ? "Dieses Heft" : "Diese Seite"
         if store.isPageOut(info.id) {
-            say("Weglegen: Tippe auf den blauen Schrank. Löschen: Tippe auf den roten Papierkorb. "
+            // ("Weglegen" / "Weggelegt" came out wrong with the iPad voices: said without these words)
+            say("In den Schrank: Tippe auf den blauen Schrank. Löschen: Tippe auf den roten Papierkorb. "
                 + "Oder tippe auf den grünen Pfeil, dann bleibt alles.")
         } else {
             say(what + " löschen? Tippe auf den roten Papierkorb. Oder tippe auf den grünen Pfeil, dann bleibt sie.")
@@ -577,7 +621,7 @@ fileprivate let appStatePhotoHint =
         pendingDelete = nil
         // (an open page of it closes by itself: the store's change drops pages no longer handed out)
         store.putAway(store.shelfId(info.id))
-        announce("Weggelegt")
+        announce("Liegt im Schrank")
         if reopenLibrary {
             reopenLibrary = false
             presentSoon(.library)
@@ -631,8 +675,10 @@ fileprivate let appStatePhotoHint =
         presentSoon(.library)
     }
 
-    /// "PDF öffnen" (teachers, in the Schrank): the PDF becomes a Heft, handed out at once.
-    func choosePDFFromShelf() {
+    /// "PDF öffnen" (teachers, in the Schrank): one PDF becomes a Heft, handed out at once; several stay in the
+    /// Schrank, in `subject` (the subject the Schrank shows; nil or "": none).
+    func choosePDFFromShelf(subject: String? = nil) {
+        pdfSubject = (subject ?? "").isEmpty ? nil : subject
         showShelf = false
         choosePDF()
     }
@@ -812,44 +858,61 @@ fileprivate let appStatePhotoHint =
 
     /// The first page is read at once and opened; the others are read in the background while the child works.
     /// The PDF is kept so the reading goes on after the app was closed.
-    private func readHeft(_ data: Data, name: String) async {
+    /// `intoShelf` (k of n): one of several PDFs for the Schrank – not handed out, not opened. true: it was stored.
+    @discardableResult
+    private func readHeft(_ data: Data, name: String, intoShelf: (Int, Int)? = nil, subject: String? = nil) async -> Bool {
+        let title = appStateHeftTitle(name)
         guard let doc = PDFDocument(data: data), doc.pageCount > 0 else {
-            say("Diese Datei kann ich nicht öffnen.")
-            return
+            say(intoShelf == nil ? "Diese Datei kann ich nicht öffnen." : title + " kann ich nicht öffnen.")
+            return false
         }
         if doc.isLocked {
-            say("Diese PDF ist mit einem Kennwort geschützt. Ich kann sie nicht lesen.")
-            return
+            say(intoShelf == nil ? "Diese PDF ist mit einem Kennwort geschützt. Ich kann sie nicht lesen."
+                : title + " ist mit einem Kennwort geschützt.")
+            return false
         }
         stopAllListening()
-        let title = appStateHeftTitle(name)
         let heftId = UUID()
         let total = doc.pageCount
-        say("Einen Moment. Ich lese die erste Seite.")
+        if intoShelf == nil || intoShelf?.0 == 1 {
+            say(intoShelf == nil ? "Einen Moment. Ich lese die erste Seite." : "Einen Moment. Ich lese die PDFs.")
+        }
         var first: (id: UUID, number: Int)? = nil
         for n in 0..<total {
             busyPrefix = ""
-            busy = BusyInfo(progress: 0, message: "Seite \(n + 1) wird gelesen …")
+            if let shelfPart = intoShelf {
+                // (the reading's own progress messages come after this prefix)
+                busyPrefix = "PDF \(shelfPart.0) von \(shelfPart.1): "
+                busy = BusyInfo(progress: 0, message: busyPrefix + title + " …")
+            } else {
+                busy = BusyInfo(progress: 0, message: "Seite \(n + 1) wird gelesen …")
+            }
             if let id = await readHeftPage(doc, number: n, heft: heftId, showProgress: true) {
                 first = (id: id, number: n)
                 break
             }
         }
-        busy = nil
+        if intoShelf == nil { busy = nil }
         guard let f = first else {
-            say("In dieser Datei konnte ich keine Seite lesen.")
-            return
+            say(intoShelf == nil ? "In dieser Datei konnte ich keine Seite lesen." : "In " + title + " konnte ich keine Seite lesen.")
+            return false
         }
         store.saveHeftPDF(data, heftId)
         heftDocs[heftId] = doc
         store.addHeft(Heft(id: heftId, title: title, created: Date(), pages: [f.id], lastPage: 0,
                            numbers: [f.number], total: total))
+        if intoShelf != nil {
+            // (into the Schrank: the other pages are read in the background as usual)
+            if let s = subject { store.setSubject(heftId, s) }
+            return true
+        }
         store.handOut(heftId)
         changeMode(.wort)
         open(f.id)
         say(total == 1 ? "Fertig. Tippe auf ein Wort."
             : "Fertig. Das Heft hat \(total) Seiten. Mit den Pfeilen blätterst du. Die anderen Seiten lese ich nebenbei.")
         startHeftReading()
+        return true
     }
 
     /// One PDF page → a page of the Mappe (not yet in the Heft's list). nil: it cannot be drawn.
@@ -1270,3 +1333,10 @@ fileprivate func appStatePageKey(_ heft: UUID, _ number: Int) -> String {
 
 /// Words of a PDF page from the PDF's own text (true) or read by Vision from the drawn page (false).
 fileprivate let appStateUsePDFText = false
+
+/// A file from the Dateien picker (it may sit in a cloud folder or outside the app).
+fileprivate func appStateReadFile(_ url: URL) -> Data? {
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    return try? Data(contentsOf: url)
+}

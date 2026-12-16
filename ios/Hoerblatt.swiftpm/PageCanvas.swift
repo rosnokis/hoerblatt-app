@@ -922,6 +922,12 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
                 f.focusPending = false
             } else if f.textView.becomeFirstResponder() {
                 f.focusPending = false
+                // the teacher types instead of the child: the word to replace is selected, or the cursor is at its place
+                if let c = controller, c.keyboardAnswer == f.answerId, let sel = c.keyboardSelection {
+                    c.keyboardSelection = nil
+                    let length = ((f.textView.text ?? "") as NSString).length
+                    if sel.location >= 0 && sel.location + sel.length <= length { f.textView.selectedRange = sel }
+                }
                 revealField(f)
             }
         }

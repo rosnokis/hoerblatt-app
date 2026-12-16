@@ -53,7 +53,8 @@ struct ContentView: View {
             Color.clear
                 .frame(width: 1, height: 1)
                 .allowsHitTesting(false)
-                .fileImporter(isPresented: $app.showPDFPicker, allowedContentTypes: [UTType.pdf]) { result in
+                .fileImporter(isPresented: $app.showPDFPicker, allowedContentTypes: [UTType.pdf],
+                              allowsMultipleSelection: true) { result in
                     app.pickedPDF(result)
                 }
             if let c = app.active {
@@ -445,6 +446,13 @@ fileprivate struct CVAnswerBar: View {
         if let id = controller.activeAnswer {
             HStack(spacing: 32) {
                 micButton(id)
+                // only while listening: the teacher can type the word instead (the child could not get it right)
+                if listener.isListening && controller.isListening(to: id) {
+                    CVRoundButton(symbol: "keyboard", color: CVStyle.slate, caption: "Tastatur: Lehrkraft tippt das Wort",
+                                  size: 48) {
+                        controller.typeInstead(id)
+                    }
+                }
                 CVRoundButton(symbol: "speaker.wave.2.fill", color: CVStyle.lila, caption: "Antwort vorlesen") {
                     controller.speakAnswer(id)
                 }

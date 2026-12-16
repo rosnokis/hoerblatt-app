@@ -1,17 +1,21 @@
 {
- "number": "91",
- "date": "18.11.2026, 06:13 Uhr",
+ "number": "92",
+ "date": "16.12.2026, 04:41 Uhr",
  "notes": [
+  "Vorschaubilder mit Antworten, mehrere PDFs in den Schrank, Lehrkraft tippt ein Wort beim Zuhören",
   "Neu-Lesen nach Update in den Einstellungen sichtbar, Selbsttest wartet darauf",
   "Große Überschrift über schräger Buchzeile ist eigener Satz, Selbsttest meldet App- und Erkennungs-Version",
   "Gescannte Bücher: Buchkante am unteren Rand ist keine lila Lücke mehr",
   "Gescannte Doppelseiten (PDF quer) links/rechts getrennt lesen, wörtliche Rede ohne Komma als ein Satz",
   "Selbsttest in Teilen bis 25 MB, damit jede ZIP hochgeladen werden kann",
   "Mappe: Hinweis „Nach rechts/links“ nur im Querformat, kürzer",
-  "Anleitung für Lehrkräfte: Kurzanleitung zuerst, Mappe und Schrank neu erklärt, allgemein formuliert",
-  "Anleitung für Lehrkräfte: Schnellstart, beschriftete Bilder, Einstellungen wie in der App"
+  "Anleitung für Lehrkräfte: Kurzanleitung zuerst, Mappe und Schrank neu erklärt, allgemein formuliert"
  ],
  "changes": [
+  {
+   "number": "92",
+   "text": "Vorschaubilder mit Antworten, mehrere PDFs in den Schrank, Lehrkraft tippt ein Wort beim Zuhören"
+  },
   {
    "number": "91",
    "text": "Neu-Lesen nach Update in den Einstellungen sichtbar, Selbsttest wartet darauf"
@@ -247,10 +251,6 @@
   {
    "number": "33",
    "text": "Tabellen: Wörter in Zellen einzeln vorlesen, Satzende nach kurzer Zeile"
-  },
-  {
-   "number": "32",
-   "text": "Datenschutz: Klassenangabe aus den Notizen entfernt; Anleitung Zahnrad 1 s"
   }
  ]
 }

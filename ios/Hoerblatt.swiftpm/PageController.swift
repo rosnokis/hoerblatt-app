@@ -48,6 +48,9 @@ enum PageReadState: Equatable {
     }
     /// This field should open the keyboard (the app cannot listen itself).
     @Published var keyboardAnswer: UUID? = nil
+    /// Where the cursor goes (or what is selected) when the keyboard opens: the teacher types a word instead of the
+    /// child speaking it (`typeInstead`). Taken by the field once it has the keyboard.
+    var keyboardSelection: NSRange? = nil
     /// Word shown big in the word lens (Markieren: finger held on a word), to mark single letters.
     @Published var lensWord: Int? = nil
     /// A word of an answer shown big in the word lens (Markieren: finger held on a word of an answer).
@@ -81,7 +84,14 @@ enum PageReadState: Equatable {
     private var listeningAnswer: UUID? = nil
     /// Typing (or one listening run) into this answer already has its undo step.
     private var typingUndoFor: UUID? = nil
+    /// The running listening run: its field, the text before it and the place it writes to (a word spoken anew, the
+    /// place between words, or the end) – for the teacher's keyboard (`typeInstead`).
+    private var listenPlace: (id: UUID, original: String, range: NSRange)? = nil
     private var saveTask: Task<Void, Never>? = nil
+    /// The preview of the tiles is made a moment after the last change.
+    private var previewTask: Task<Void, Never>? = nil
+    /// What the preview shows (nil: not known – the next change makes one).
+    private var previewShows: PageControllerSnapshot? = nil
     /// Letter edges per word (the words of a page never change).
     private var edgeCache: [Int: [CGFloat]] = [:]
 
@@ -90,6 +100,8 @@ enum PageReadState: Equatable {
         self.image = image
         self.id = page.id
         self.app = app
+        // (the preview of a page opened is up to date; changes make a new one)
+        if app.store.hasPreview(page.id) { previewShows = snapshot(keepEmpty: true) }
     }
 
     // MARK: - Hearing
@@ -324,6 +336,8 @@ enum PageReadState: Equatable {
         listenGeneration += 1
         let gen = listenGeneration
         listeningAnswer = id
+        let all = a.text as NSString
+        listenPlace = (id, a.text, NSRange(location: all.length, length: 0))
         PageControllerMic.owner = ObjectIdentifier(self)
         var heard = false
         // a short "pling" first: the child hears that it may speak now (it cannot read a hint)
@@ -479,6 +493,7 @@ enum PageReadState: Equatable {
         listenGeneration += 1
         let gen = listenGeneration
         listeningAnswer = id
+        listenPlace = (id, original, range)
         PageControllerMic.owner = ObjectIdentifier(self)
         respeakRects = mark
         renewedRects = []
@@ -510,6 +525,31 @@ enum PageReadState: Equatable {
                 me.respeakFinished(id, word: newWords, at: newRange.location)
             })
         })
+    }
+
+    /// Teacher: the child cannot get a word right, so while the Hörblatt listens a small keyboard sign in the answer
+    /// bar types it instead (teacher, December 2026: no extra tool, no clash with speaking a word anew). What was heard
+    /// in this run goes away again; the keyboard opens with the word being spoken anew selected (typing replaces it),
+    /// or with the cursor where the words would have gone. The same undo step as the listening run.
+    func typeInstead(_ id: UUID) {
+        guard let app = app, answer(id) != nil else { return }
+        let place = listenPlace?.id == id ? listenPlace : nil
+        // (callbacks of this run are ignored from now on)
+        listenGeneration += 1
+        stopListening()
+        app.speaker.stop()
+        activeAnswer = id
+        if let place = place, let i = answerIndex(id) {
+            if page.answers[i].text != place.original {
+                page.answers[i].text = place.original
+                page.answers[i].marks = answerMarksFixed(page.answers[i].marks, in: place.original)
+                scheduleSave()
+            }
+            let length = (place.original as NSString).length
+            if place.range.location + place.range.length <= length { keyboardSelection = place.range }
+        }
+        listenPlace = nil
+        keyboardAnswer = id
     }
 
     /// Radiergummi on an answer: only the word under the finger goes (never the whole text with one tap – teacher:
@@ -978,6 +1018,28 @@ enum PageReadState: Equatable {
         saveTask?.cancel()
         saveTask = nil
         app?.store.save(page)
+        schedulePreview()
+    }
+
+    /// The tiles show the page with what the child did: made anew 2 s after the last change (drawing the whole page
+    /// takes a moment), only when answers, marks or pen strokes changed.
+    private func schedulePreview() {
+        if previewShows == snapshot(keepEmpty: true) { return }
+        previewTask?.cancel()
+        previewTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            if Task.isCancelled { return }
+            self.makePreview()
+        }
+    }
+
+    func makePreview() {
+        previewTask = nil
+        guard let app = app else { return }
+        let now = snapshot(keepEmpty: true)
+        if previewShows == now { return }
+        previewShows = now
+        app.store.setPreview(id, picture: Exporter.render(self))
     }
 
     // MARK: - Private
@@ -1009,6 +1071,7 @@ enum PageReadState: Equatable {
         // (the word being spoken anew is marked only while listening)
         if !respeakRects.isEmpty { respeakRects = [] }
         listenGeneration += 1
+        listenPlace = nil
         if PageControllerMic.owner == ObjectIdentifier(self) { PageControllerMic.owner = nil }
         if listeningAnswer != nil {
             listeningAnswer = nil
