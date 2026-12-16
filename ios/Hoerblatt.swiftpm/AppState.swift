@@ -173,6 +173,8 @@ fileprivate let appStatePhotoHint =
     init() {
         // (a trace of risky steps, for crashes without a message – shown in the Einstellungen after the next start)
         CrashLog.install()
+        // (the Hörblatt's own keyboard, because Apple's does not come in Playgrounds apps since iPadOS 27)
+        OwnKeyboard.install()
         _settings = Published(initialValue: AppSettings.load())
         store = PageStore()
         speaker = Speaker()

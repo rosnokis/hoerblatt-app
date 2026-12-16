@@ -204,6 +204,14 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
                                                name: UIResponder.keyboardWillHideNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardDidShow(_:)),
                                                name: UIResponder.keyboardDidShowNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(ownKeyboardChanged(_:)),
+                                               name: OwnKeyboard.frameChanged, object: nil)
+    }
+
+    /// The Hörblatt's own keyboard came or went (OwnKeyboard.swift): keep the field above it.
+    @objc private func ownKeyboardChanged(_ note: Notification) {
+        updateKeyboardOverlap()
+        if keyboardOverlap > 0, let f = editingField() { revealField(f) }
     }
 
     @objc private func keyboardDidShow(_ note: Notification) {
@@ -1006,7 +1014,11 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
     /// How far the keyboard covers this view, only while one of its answer fields is typed into.
     private func updateKeyboardOverlap() {
         var overlap: CGFloat = 0
-        if let kb = keyboardScreenFrame, let w = window, editingField() != nil {
+        if let own = OwnKeyboard.shared.frameInWindow, let w = window, editingField() != nil {
+            // the own keyboard, in the coordinates of the main window
+            let hit = bounds.intersection(convert(own, from: w))
+            if !hit.isNull { overlap = hit.height }
+        } else if let kb = keyboardScreenFrame, let w = window, editingField() != nil {
             let space: UICoordinateSpace
             if let screen = w.windowScene?.screen {
                 space = screen.coordinateSpace

@@ -37,6 +37,8 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 CVBottomBar(app: app)
             }
+            // (Apple's keyboard does not come in Playgrounds apps since iPadOS 27: OwnKeyboard.swift)
+            .ownKeyboardMain()
             .sheet(isPresented: $app.showLibrary) {
                 LibraryView(app: app)
                     .font(.hb(.body))
@@ -44,10 +46,12 @@ struct ContentView: View {
             .sheet(isPresented: $app.showSettings) {
                 SettingsView(app: app)
                     .font(.hb(.body))
+                    .ownKeyboardSheet()
             }
             .sheet(isPresented: $app.showShelf) {
                 ShelfView(app: app)
                     .font(.hb(.body))
+                    .ownKeyboardSheet()
             }
             // (the Dateien picker for a PDF hangs on a view of its own, like the sheets)
             Color.clear
