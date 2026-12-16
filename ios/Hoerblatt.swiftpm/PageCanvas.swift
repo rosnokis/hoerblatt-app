@@ -255,7 +255,7 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
         app = nil
         endMarkSwipe()
         for f in fields.values where f.textView.isFirstResponder {
-            f.textView.resignFirstResponder()
+            pageCanvasResignLater(f.textView)
         }
         imageView.image = nil
         NotificationCenter.default.removeObserver(self)
@@ -269,8 +269,7 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
             .sink { [weak self] _ in self?.applyState() }
         endMarkSwipe()
         for f in fields.values {
-            if f.textView.isFirstResponder { f.textView.resignFirstResponder() }
-            f.removeFromSuperview()
+            pageCanvasRemoveLater(f)
         }
         fields = [:]
         fieldOrder = []
@@ -335,7 +334,7 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
         toolKey = key
         // typing belongs to "Sprechen": another tool closes the keyboard
         if modeChanged && mode != .sprechen, let f = editingField() {
-            f.textView.resignFirstResponder()
+            pageCanvasResignLater(f.textView)
         }
         switch mode {
         case .stift:
@@ -450,8 +449,7 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
         let keep = Set(ids)
         for id in Array(fields.keys) where !keep.contains(id) {
             if let f = fields[id] {
-                if f.textView.isFirstResponder { f.textView.resignFirstResponder() }
-                f.removeFromSuperview()
+                pageCanvasRemoveLater(f)
             }
             fields[id] = nil
         }
@@ -1078,6 +1076,34 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
 
 // MARK: - Helpers
 
+// Giving up the keyboard (or changing the text of the field that has it) asks SwiftUI for the responder chain. Done in
+// the middle of a SwiftUI update (updateUIView → applyState → field update), SwiftUI waits on itself and the Hörblatt
+// hangs for good (iPad, Version 100: stuck in AttributeGraph under `responderNode`). So it happens a moment later.
+
+/// The text view gives up the keyboard after the current update.
+@MainActor fileprivate func pageCanvasResignLater(_ tv: UITextView) {
+    CrashLog.step("Feld gibt die Tastatur gleich ab")
+    DispatchQueue.main.async {
+        guard tv.isFirstResponder else { return }
+        tv.resignFirstResponder()
+        CrashLog.step("Feld hat die Tastatur abgegeben")
+    }
+}
+
+/// A field that goes away: gone at once from sight, out of the view (and from the keyboard) after the update.
+/// (Taking a typed-into field out of the window gives up the keyboard as well – the same hang.)
+@MainActor fileprivate func pageCanvasRemoveLater(_ f: PageCanvasAnswerField) {
+    guard f.textView.isFirstResponder else {
+        f.removeFromSuperview()
+        return
+    }
+    CrashLog.step("Feld geht weg, Tastatur gleich frei")
+    DispatchQueue.main.async {
+        if f.textView.isFirstResponder { f.textView.resignFirstResponder() }
+        f.removeFromSuperview()
+    }
+}
+
 /// Typical text height of the page (same fallback as `Reading`).
 fileprivate func pageCanvasTextHeight(_ page: Page) -> CGFloat {
     let th = page.textHeight
@@ -1424,6 +1450,11 @@ fileprivate final class PageCanvasAnswerField: UIView {
     private var pulsing = false
     /// What the text view shows (text, size, word spacing), so it is set again only when one of them changes.
     private var shownKey: String? = nil
+    /// Still holding the keyboard although typing is over: it is given up a moment later (`releaseKeyboard`).
+    private var releasing = false
+    /// What the last update wanted (used once the keyboard is given up).
+    private var wantEditable = false
+    private var wantText = ""
     /// The writing of an empty sheet: no field drawn, the text from the top.
     private var plain = false
     /// An answer over several writing lines: its lines (written onto them, the field shaped like them).
@@ -1512,12 +1543,25 @@ fileprivate final class PageCanvasAnswerField: UIView {
         plain = newPlain
         answerRect = answer.rect
         lines = newLines
-        if newLines == nil {
+        // (see below: the field that still has the keyboard is not changed now)
+        if newLines == nil && !(!newEditable && textView.isFirstResponder) {
             // smaller in a table cell, so a long spoken answer still fits (down to half the size)
             setFontSize(answerFontSize(answer.text, width: answer.rect.width, limit: room, textHeight: th,
                                        font: PageCanvasAnswerField.answerFont))
         }
-        if newEditable {
+        wantEditable = newEditable
+        wantText = answer.text
+        // Typing is over but the field still has the keyboard: nothing on the text view changes now. In the middle of
+        // a SwiftUI update, changing its text or giving up the keyboard makes SwiftUI wait on itself – the Hörblatt
+        // hung for good (iPad, Version 100). A moment later, outside the update, it is safe.
+        let holding = !newEditable && textView.isFirstResponder
+        if holding {
+            if !releasing {
+                releasing = true
+                CrashLog.step("Feld gibt die Tastatur gleich ab")
+                DispatchQueue.main.async { [weak self] in self?.releaseKeyboard() }
+            }
+        } else if newEditable {
             // (not while the keyboard composes a word, and the cursor stays where it is when nothing changed)
             if textView.text != answer.text && textView.markedTextRange == nil {
                 textView.text = answer.text
@@ -1532,16 +1576,9 @@ fileprivate final class PageCanvasAnswerField: UIView {
                 shownKey = key
             }
         }
-        if newEditable != editable {
-            editable = newEditable
-            textView.isEditable = newEditable
-            textView.isSelectable = newEditable
-            isUserInteractionEnabled = newEditable
-            focusPending = newEditable
-            CrashLog.step(newEditable ? "Feld: zum Tippen bereit" : "Feld: Tippen aus")
+        if newEditable != editable && !holding {
+            setEditable(newEditable)
         }
-        // (a field no longer typed into lets the keyboard go – also when it was still holding it from before)
-        if !newEditable && textView.isFirstResponder { textView.resignFirstResponder() }
 
         let line = max(2, th * 0.06)
         let fill = listening ? PageCanvasPalette.answerListening : PageCanvasPalette.answerBackground
@@ -1578,6 +1615,31 @@ fileprivate final class PageCanvasAnswerField: UIView {
 
     /// Width as stored (at least two letters), height as the text needs, never smaller than stored.
     /// An answer over several writing lines: written onto the lines instead.
+    private func setEditable(_ on: Bool) {
+        editable = on
+        textView.isEditable = on
+        textView.isSelectable = on
+        isUserInteractionEnabled = on
+        focusPending = on
+        CrashLog.step(on ? "Feld: zum Tippen bereit" : "Feld: Tippen aus")
+    }
+
+    /// Outside the SwiftUI update: the keyboard goes, then the field shows the answer as when not typed.
+    private func releaseKeyboard() {
+        releasing = false
+        if wantEditable { return }
+        if textView.isFirstResponder { textView.resignFirstResponder() }
+        CrashLog.step("Feld hat die Tastatur abgegeben")
+        if editable { setEditable(false) }
+        let key = "\(wantText)|\(fontSize)|\(AnswerStyle.wordSpacing)"
+        if key != shownKey {
+            textView.attributedText = answerAttributed(wantText, font: PageCanvasAnswerField.answerFont(max(1, fontSize)),
+                                                       color: PageCanvasPalette.answerInk)
+            shownKey = key
+        }
+        relayout()
+    }
+
     func relayout() {
         if let lines = lines {
             relayoutOnLines(lines)

@@ -204,3 +204,54 @@ fileprivate func crashLogMainStack() -> String? {
 fileprivate func crashLogPrepareStack() {}
 fileprivate func crashLogMainStack() -> String? { return nil }
 #endif
+
+// MARK: - Short form for QR codes
+
+/// The report made short for QR codes: call stack lines without addresses and image ids ("3 AttributeGraph +68512",
+/// "20 App PageCanvasAnswerField…update… +3692"), the app's name as "App" (no umlaut to scan).
+func crashLogCompact(_ text: String) -> String {
+    var out: [String] = []
+    for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+        let parts = raw.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+        // "<n> <image> 0x<address> <symbol or uuid> + <offset>"
+        if parts.count >= 4, Int(parts[0]) != nil, parts[2].hasPrefix("0x") {
+            var image = parts[1]
+            if image.unicodeScalars.contains(where: { $0.value > 127 }) || image.hasPrefix("Ho") { image = "App" }
+            var rest = Array(parts[3...])
+            // an image id (UUID) instead of a name: only the offset counts
+            if let first = rest.first, first.count == 36, first.filter({ $0 == "-" }).count == 4 { rest.removeFirst() }
+            var symbol = rest.joined(separator: " ")
+            symbol = symbol.replacingOccurrences(of: "$s9AppModule", with: "")
+            symbol = symbol.replacingOccurrences(of: " + ", with: " +")
+            if symbol.hasPrefix("+ ") { symbol = "+" + symbol.dropFirst(2) }
+            // (the file's private tag in Swift names: long and the same everywhere)
+            symbol = symbol.replacingOccurrences(of: "33_[0-9A-F]{32}LL", with: "~", options: .regularExpression)
+            out.append(parts[0] + " " + image + " " + symbol)
+        } else {
+            out.append(String(raw))
+        }
+    }
+    return out.joined(separator: "\n")
+}
+
+/// The text in parts for QR codes, each with "k/n" in front (cut at line ends where possible).
+func crashLogQRParts(_ text: String, size: Int = 900) -> [String] {
+    var parts: [String] = []
+    var current = ""
+    for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+        var l = String(line)
+        while l.count > size {
+            if !current.isEmpty { parts.append(current); current = "" }
+            parts.append(String(l.prefix(size)))
+            l = String(l.dropFirst(size))
+        }
+        if current.count + l.count + 1 > size {
+            parts.append(current)
+            current = ""
+        }
+        current += (current.isEmpty ? "" : "\n") + l
+    }
+    if !current.isEmpty { parts.append(current) }
+    let n = parts.count
+    return parts.enumerated().map { "[\($0.offset + 1)/\(n)]\n" + $0.element }
+}

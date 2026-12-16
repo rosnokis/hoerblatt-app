@@ -20,6 +20,8 @@ struct SettingsView: View {
     @State private var crashException: String? = CrashLog.previousException
     /// Steps of this run (keyboard), shown under Fehlersuche.
     @State private var recentSteps: [String] = CrashLog.recentSteps
+    /// The Fehlersuche report as QR codes (sheet while set).
+    @State private var qrParts: [String]? = nil
     /// Selbsttest: its progress while it runs, and the package once made.
     @State private var selfTestStatus: SelfTestStatus? = nil
     @State private var selfTestURLs: [URL] = []
@@ -56,11 +58,18 @@ struct SettingsView: View {
                 }
             }
         }
+        .sheet(isPresented: qrShown) {
+            LogQRView(parts: qrParts ?? [])
+        }
         .onAppear {
             voiceInfo = settingsVoiceDescription(app.settings.voiceId)
             voices = settingsVoices()
             app.store.purgeOldTrash()
         }
+    }
+
+    private var qrShown: Binding<Bool> {
+        return Binding(get: { qrParts != nil }, set: { if !$0 { qrParts = nil } })
     }
 
     // MARK: - Settings
@@ -203,6 +212,9 @@ struct SettingsView: View {
                         Text(s.joined(separator: "\n"))
                             .font(.system(size: 11, design: .monospaced))
                             .textSelection(.enabled)
+                    }
+                    Button(action: { qrParts = crashLogQRParts(crashLogCompact(crashReportText())) }) {
+                        Label("Als QR-Codes zeigen (mit dem Handy scannen)", systemImage: "qrcode")
                     }
                     ShareLink(item: crashReportText(), subject: Text("Hörblatt Fehlersuche")) {
                         Label("Als Text teilen (für den Entwickler)", systemImage: "square.and.arrow.up")

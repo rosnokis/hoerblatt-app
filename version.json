@@ -1,17 +1,21 @@
 {
- "number": "100",
- "date": "16.12.2026, 06:54 Uhr",
+ "number": "101",
+ "date": "16.12.2026, 07:03 Uhr",
  "notes": [
+  "Tastatur wird erst nach dem Neuzeichnen abgegeben, Fehlersuche als QR-Code",
   "Wächter hält fest, wo das Hörblatt hängt",
   "Fehlersuche: Wächter meldet, wenn das Hörblatt hängt, mit den letzten Schritten",
   "Tastatur: Antippen der Seite schließt sie nur, Mikrofon erst danach (App hing)",
   "Notiz: eigene Tastatur läuft",
   "Eigene Tastatur in kleine Teile zerlegt (Übersetzungsfehler am iPad)",
   "Eigene Tastatur, weil Apples Tastatur in Playgrounds-Apps seit iPadOS 27 nicht kommt",
-  "Tastatur im Antwortfeld: Fenster aktiv machen, Feld gibt Tastatur sicher ab, Schritte in den Einstellungen sichtbar",
-  "Tastatur im Antwortfeld vorsichtiger öffnen, Absturz-Spur in den Einstellungen"
+  "Tastatur im Antwortfeld: Fenster aktiv machen, Feld gibt Tastatur sicher ab, Schritte in den Einstellungen sichtbar"
  ],
  "changes": [
+  {
+   "number": "101",
+   "text": "Tastatur wird erst nach dem Neuzeichnen abgegeben, Fehlersuche als QR-Code"
+  },
   {
    "number": "100",
    "text": "Wächter hält fest, wo das Hörblatt hängt"
@@ -247,10 +251,6 @@
   {
    "number": "42",
    "text": "Ankreuz-Kästchen: keine Sprech-Felder, Antippen sagt Beschriftung und wählt Stift; richtią → richtig"
-  },
-  {
-   "number": "41",
-   "text": "Für Nicht-Leser: Zuhör-Anzeige in jedem Modus, Pling vor dem Mikrofon, leere Mappe angesagt, Foto wählen nur Lehrkraft"
   }
  ]
 }
