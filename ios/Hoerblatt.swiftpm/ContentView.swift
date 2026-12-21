@@ -11,6 +11,8 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     /// Measured on the whole window (not shrunk by the keyboard).
     @State private var landscape = false
+    /// How the iPad is held right now; `landscape` follows it (a moment later while typing, see `turned`).
+    @State private var held = false
 
     var body: some View {
         ZStack {
@@ -83,7 +85,7 @@ struct ContentView: View {
         .overlayPreferenceValue(TourFrames.self) { anchors in
             TourOverlay(tour: app.tour, anchors: anchors)
         }
-        .background(CVOrientationReader(landscape: $landscape))
+        .background(CVOrientationReader(onTurn: { wide in turned(wide) }))
         .sheet(isPresented: $app.showFinish) {
             if let image = app.finishImage {
                 FinishView(app: app, image: image)
@@ -109,6 +111,25 @@ struct ContentView: View {
                 app.saveOpenPages(stopping: true)
             } else if phase == .inactive {
                 app.saveOpenPages(stopping: false)
+            }
+        }
+    }
+
+    /// The iPad was turned. With two pages the halves are built anew then, and SwiftUI would take a page away while its
+    /// field is typed into (the Hörblatt could hang, see PageCanvas `pageCanvasResignLater`). So the keyboard goes
+    /// first, after the current update, and only then the layout changes.
+    private func turned(_ wide: Bool) {
+        held = wide
+        guard app.twoPages, app.isTypingOnPage else {
+            if landscape != wide { landscape = wide }
+            return
+        }
+        DispatchQueue.main.async {
+            CrashLog.step("iPad gedreht: Tippen endet")
+            app.endTypingOnPages()
+            DispatchQueue.main.async {
+                // (turned back meanwhile: what counts is how it is held now)
+                if landscape != held { landscape = held }
             }
         }
     }
@@ -903,14 +924,13 @@ fileprivate struct CVPressStyle: ButtonStyle {
 
 /// Landscape = the window is wider than high, measured without the keyboard (typing must not switch layouts).
 fileprivate struct CVOrientationReader: View {
-    @Binding var landscape: Bool
+    let onTurn: (Bool) -> Void
 
     var body: some View {
         GeometryReader { g in
             Color.clear
-                .onChange(of: g.size, initial: true) { _, size in
-                    let wide = size.width > size.height
-                    if wide != landscape { landscape = wide }
+                .onChange(of: g.size.width > g.size.height, initial: true) { _, wide in
+                    onTurn(wide)
                 }
         }
         .ignoresSafeArea()

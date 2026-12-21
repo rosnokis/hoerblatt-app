@@ -758,6 +758,18 @@ fileprivate let appStatePhotoHint =
         if c.keyboardAnswer != nil { c.keyboardAnswer = nil }
     }
 
+    /// An answer on an open page has the keyboard.
+    var isTypingOnPage: Bool {
+        return openControllers.contains(where: { $0.keyboardAnswer != nil })
+    }
+
+    /// The keyboard goes, the answers stay as they are (never call it inside a SwiftUI update).
+    func endTypingOnPages() {
+        guard isTypingOnPage else { return }
+        appStateHideKeyboard()
+        for c in openControllers where c.keyboardAnswer != nil { c.endTyping() }
+    }
+
     private func stopAllListening() {
         for c in openControllers { c.stopListening() }
         if listener.isListening { listener.stop() }

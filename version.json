@@ -1,17 +1,21 @@
 {
- "number": "103",
- "date": "21.12.2026, 22:12 Uhr",
+ "number": "104",
+ "date": "21.12.2026, 22:26 Uhr",
  "notes": [
+  "iPad drehen beim Tippen mit zwei Seiten: Tastatur geht erst zu, dann dreht das Blatt",
   "Tastatur geht beim Seitenwechsel sicher zu, Schreibblatt folgt der Textstelle, kein falscher Hänger-Hinweis",
   "Schrank ohne fremde Tastatur, Schreibblatt zeigt die Textstelle über der Leiste",
   "Tastatur wird erst nach dem Neuzeichnen abgegeben, Fehlersuche als QR-Code",
   "Wächter hält fest, wo das Hörblatt hängt",
   "Fehlersuche: Wächter meldet, wenn das Hörblatt hängt, mit den letzten Schritten",
   "Tastatur: Antippen der Seite schließt sie nur, Mikrofon erst danach (App hing)",
-  "Notiz: eigene Tastatur läuft",
-  "Eigene Tastatur in kleine Teile zerlegt (Übersetzungsfehler am iPad)"
+  "Notiz: eigene Tastatur läuft"
  ],
  "changes": [
+  {
+   "number": "104",
+   "text": "iPad drehen beim Tippen mit zwei Seiten: Tastatur geht erst zu, dann dreht das Blatt"
+  },
   {
    "number": "103",
    "text": "Tastatur geht beim Seitenwechsel sicher zu, Schreibblatt folgt der Textstelle, kein falscher Hänger-Hinweis"
@@ -247,10 +251,6 @@
   {
    "number": "45",
    "text": "Code-Review: Kamera-Zuschnitt, zwei Seiten beim Vorlesen, Nachbarseitenrest, Dateinamen, Papierkorb, run.sh"
-  },
-  {
-   "number": "44",
-   "text": "Ganze Seite vorlesen (▶ oben links), Doppelseiten trennen, Nachbarseitenreste auslassen"
   }
  ]
 }
