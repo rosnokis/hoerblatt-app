@@ -48,7 +48,12 @@ enum CrashLog {
         let thread = Thread {
             var hanging = false
             while true {
+                let before = Date()
                 Thread.sleep(forTimeInterval: 0.5)
+                if Date().timeIntervalSince(before) > 2 {
+                    // (this thread stood still too: the iPad had put the app to sleep in the background – no hang)
+                    crashLogShared.beat()
+                }
                 DispatchQueue.main.async { crashLogShared.beat() }
                 let silent = crashLogShared.silence()
                 if silent > 3 && !hanging {
@@ -93,11 +98,9 @@ enum CrashLog {
             }
             return
         }
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm:ss.SSS"
         lastText = text
         repeats = 0
-        lastLine = f.string(from: Date()) + "  " + text
+        lastLine = clock.string(from: Date()) + "  " + text
         steps.append(lastLine)
         if steps.count > 60 { steps.removeFirst(steps.count - 60) }
         let all = steps.joined(separator: "\n") + "\n"
@@ -107,6 +110,12 @@ enum CrashLog {
         }
     }
 
+    /// (made once: making one for every step is slow)
+    private static let clock: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss.SSS"
+        return f
+    }()
     private static var lastText = ""
     private static var lastLine = ""
     private static var repeats = 0

@@ -1,17 +1,21 @@
 {
- "number": "102",
- "date": "16.12.2026, 07:14 Uhr",
+ "number": "103",
+ "date": "21.12.2026, 22:12 Uhr",
  "notes": [
+  "Tastatur geht beim Seitenwechsel sicher zu, Schreibblatt folgt der Textstelle, kein falscher Hänger-Hinweis",
   "Schrank ohne fremde Tastatur, Schreibblatt zeigt die Textstelle über der Leiste",
   "Tastatur wird erst nach dem Neuzeichnen abgegeben, Fehlersuche als QR-Code",
   "Wächter hält fest, wo das Hörblatt hängt",
   "Fehlersuche: Wächter meldet, wenn das Hörblatt hängt, mit den letzten Schritten",
   "Tastatur: Antippen der Seite schließt sie nur, Mikrofon erst danach (App hing)",
   "Notiz: eigene Tastatur läuft",
-  "Eigene Tastatur in kleine Teile zerlegt (Übersetzungsfehler am iPad)",
-  "Eigene Tastatur, weil Apples Tastatur in Playgrounds-Apps seit iPadOS 27 nicht kommt"
+  "Eigene Tastatur in kleine Teile zerlegt (Übersetzungsfehler am iPad)"
  ],
  "changes": [
+  {
+   "number": "103",
+   "text": "Tastatur geht beim Seitenwechsel sicher zu, Schreibblatt folgt der Textstelle, kein falscher Hänger-Hinweis"
+  },
   {
    "number": "102",
    "text": "Schrank ohne fremde Tastatur, Schreibblatt zeigt die Textstelle über der Leiste"
@@ -247,10 +251,6 @@
   {
    "number": "44",
    "text": "Ganze Seite vorlesen (▶ oben links), Doppelseiten trennen, Nachbarseitenreste auslassen"
-  },
-  {
-   "number": "43",
-   "text": "Mitlesen Wort für Wort, Heft immer in der Leiste, kein Foto-Hinweis, Antworten passen in Zellen, Satzenden auf Buchfotos"
   }
  ]
 }

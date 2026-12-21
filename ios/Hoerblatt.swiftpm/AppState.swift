@@ -428,6 +428,8 @@ fileprivate let appStatePhotoHint =
 
     func setTwoPages(_ on: Bool) {
         if on == twoPages { return }
+        // (the halves are built anew: nothing may be typed into meanwhile)
+        for c in openControllers { closeAnswer(c) }
         if on {
             twoPages = true
             // the empty half takes the next page from the strip or the Mappe
@@ -749,6 +751,9 @@ fileprivate let appStatePhotoHint =
 
     /// The answer bar of this page closes (an empty field goes away, its listening stops).
     private func closeAnswer(_ c: PageController) {
+        // (typing: the keyboard goes now, before SwiftUI takes the page away – giving it up in the middle of a SwiftUI
+        // update hung the Hörblatt, see PageCanvas `pageCanvasResignLater`)
+        if c.keyboardAnswer != nil { appStateHideKeyboard() }
         if c.activeAnswer != nil { c.activeAnswer = nil }
         if c.keyboardAnswer != nil { c.keyboardAnswer = nil }
     }
@@ -902,7 +907,8 @@ fileprivate let appStatePhotoHint =
             return false
         }
         store.saveHeftPDF(data, heftId)
-        heftDocs[heftId] = doc
+        // (several PDFs: each is opened again from its file when its turn comes – not all in memory at once)
+        if intoShelf == nil { heftDocs[heftId] = doc }
         store.addHeft(Heft(id: heftId, title: title, created: Date(), pages: [f.id], lastPage: 0,
                            numbers: [f.number], total: total))
         if intoShelf != nil {
@@ -1169,6 +1175,8 @@ fileprivate let appStatePhotoHint =
             if AppFont.use(self.settings.fontFamily) {
                 AppFont.styleBars()
                 for c in self.openControllers { c.endPageReading() }
+                // (the whole screen is built anew: nothing may be typed into meanwhile)
+                for c in self.openControllers { self.closeAnswer(c) }
                 self.fontGeneration += 1
             }
         }

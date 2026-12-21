@@ -560,6 +560,7 @@ enum PageReadState: Equatable {
             return
         }
         let place = listenPlace?.id == id ? listenPlace : nil
+        keyboardSelection = nil
         // (callbacks of this run are ignored from now on)
         listenGeneration += 1
         stopListening()
@@ -587,6 +588,7 @@ enum PageReadState: Equatable {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 400_000_000)
             guard self.activeAnswer == id, self.answer(id) != nil else {
+                self.keyboardSelection = nil
                 CrashLog.done("Tastatur nicht mehr nötig")
                 return
             }

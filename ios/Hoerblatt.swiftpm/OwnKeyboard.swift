@@ -18,8 +18,6 @@ final class OwnKeyboard: ObservableObject {
     @Published private(set) var visible = false
     @Published var shift = false
     @Published var digits = false
-    /// How many sheets with a keyboard of their own are open (the main window's keyboard then stays hidden).
-    @Published private(set) var sheetHosts = 0
     /// The field typed into lies in a sheet (Schrank, Einstellungen): the keyboard shows there, not in the main window –
     /// and the other way round (the answer field of the page keeps its keyboard below the sheet).
     @Published private(set) var targetInSheet = false
@@ -115,8 +113,17 @@ final class OwnKeyboard: ObservableObject {
         NotificationCenter.default.post(name: OwnKeyboard.frameChanged, object: nil)
     }
 
-    func sheetAppeared() { sheetHosts += 1 }
-    func sheetDisappeared() { sheetHosts = max(0, sheetHosts - 1) }
+    /// A sheet closed: if its field was still typed into, the keyboard goes too (else the next sheet would open with it).
+    func sheetDisappeared() {
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                let me = OwnKeyboard.shared
+                guard me.targetInSheet, !(me.target?.isFirstResponder ?? false) else { return }
+                me.target = nil
+                me.hide()
+            }
+        }
+    }
 
     // MARK: Keys
 
@@ -144,8 +151,10 @@ final class OwnKeyboard: ObservableObject {
 
     /// The return key: a Schrank field takes the name (like Apple's „Fertig“), an answer field closes.
     func done() {
-        if let field = input {
-            field.insertText("\n")
+        // (a text field: as the return key does, through its delegate – `insertText` alone does not promise that. An
+        // answer field only closes: a line break must never get into the answer)
+        if let tf = target as? UITextField, tf.isFirstResponder {
+            if tf.delegate?.textFieldShouldReturn?(tf) == nil { tf.insertText("\n") }
         }
         if let t = target, t.isFirstResponder {
             t.resignFirstResponder()
@@ -174,7 +183,7 @@ private struct OwnKeyboardHost: View {
     @ObservedObject private var keyboard = OwnKeyboard.shared
 
     var body: some View {
-        // (a view that is always there: the sheet must count itself even while no keyboard shows)
+        // (a view that is always there: the sheet must notice its closing even while no keyboard shows)
         VStack(spacing: 0) {
             Color.clear.frame(height: 0)
             if keyboard.visible && inSheet == keyboard.targetInSheet {
@@ -190,7 +199,6 @@ private struct OwnKeyboardHost: View {
                     .transition(.move(edge: .bottom))
             }
         }
-        .onAppear { if inSheet { keyboard.sheetAppeared() } }
         .onDisappear { if inSheet { keyboard.sheetDisappeared() } }
     }
 
@@ -233,7 +241,8 @@ private struct OwnKeyboardView: View {
     private static func unitFor(width: CGFloat) -> CGFloat {
         let free: CGFloat = width - 24 - gap * 10
         let unit: CGFloat = free / 11
-        return Swift.min(CGFloat(76), unit)
+        // (the first layout pass can come with width 0)
+        return Swift.max(CGFloat(10), Swift.min(CGFloat(76), unit))
     }
 
     private func keys(unit: CGFloat) -> some View {

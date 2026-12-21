@@ -82,6 +82,8 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
     /// The field the Hörblatt listens into, and its text when last shown (the page follows the spoken text).
     private var listeningField: UUID? = nil
     private var listeningText = ""
+    /// The word spoken anew or the place between words (page coordinates); empty: the end of the text.
+    private var listeningPlace: [CGRect] = []
     /// Opening the keyboard is waiting for the next turn of the main loop.
     private var focusScheduled = false
 
@@ -479,7 +481,9 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
             f.update(answer: ans, room: answerRoom(ans, in: c.page), lines: c.page.answerLines(ans), textHeight: th,
                      editable: editable, active: active, listening: listening,
                      erasing: mode == .radieren, plain: c.page.blank == true)
-            if listening { followListening(ans.id, text: ans.text) }
+            if anyListening && active && c.isListening(to: ans.id) {
+                followListening(ans.id, text: ans.text, place: respeak)
+            }
             var marks = PageCanvasAnswerMarks()
             if outlines && !editable {
                 marks.outlines = answerWordRects(ans, c, textHeight: th).map { $0.insetBy(dx: -wordPad, dy: -wordPad) }
@@ -551,9 +555,9 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
             updateKeyboardOverlap()
             if let f = editingField() {
                 revealField(f)
-            } else if let id = listeningField, let f = fields[id] {
+            } else if listeningField != nil {
                 // (the answer bar came below and made the page shorter: the spoken text stays in sight)
-                revealField(f)
+                revealListening()
             }
         }
         updateActiveFrame()
@@ -644,7 +648,8 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
     }
 
     func textViewDidChangeSelection(_ textView: UITextView) {
-        CrashLog.step("Tippen: Cursor an \(textView.selectedRange.location)")
+        // (setting the text of a shown answer moves the selection too: only typing counts)
+        if textView.isFirstResponder { CrashLog.step("Tippen: Cursor an \(textView.selectedRange.location)") }
     }
 
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
@@ -659,6 +664,8 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
         guard let c = controller, let f = field(of: textView) else { return }
         c.setAnswerText(f.answerId, textView.text ?? "")
         f.relayout()
+        // (the text grew below the edge or the keyboard: the cursor stays in sight)
+        if textView.isFirstResponder { revealField(f) }
     }
 
     func textViewDidBeginEditing(_ textView: UITextView) {
@@ -1069,14 +1076,28 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
 
     /// The Hörblatt starts listening into a field, or the spoken text grew: the place of the text is shown (a moment
     /// later, outside the update that showed it).
-    private func followListening(_ id: UUID, text: String) {
-        if listeningField == id && listeningText == text { return }
+    private func followListening(_ id: UUID, text: String, place: [CGRect]) {
+        if listeningField == id && listeningText == text && listeningPlace == place { return }
         listeningField = id
         listeningText = text
+        listeningPlace = place
         DispatchQueue.main.async { [weak self] in
-            guard let me = self, me.listeningField == id, let f = me.fields[id] else { return }
-            me.revealField(f)
+            guard let me = self, me.listeningField == id else { return }
+            me.revealListening()
         }
+    }
+
+    /// Shows the place the Hörblatt listens for: the marked word(s) or the place between words, else the field.
+    private func revealListening() {
+        guard let id = listeningField, let f = fields[id] else { return }
+        guard let first = listeningPlace.first else {
+            revealField(f)
+            return
+        }
+        // (the last one: words are added at the end of the new ones)
+        let last = listeningPlace.last ?? first
+        let r = contentView.convert(last, to: scroller)
+        revealRect(r.insetBy(dx: 0, dy: -r.height * 0.5))
     }
 
     /// Scrolls so the field is visible above the keyboard (and above the answer bar). A field higher than the view
@@ -1098,6 +1119,11 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
                 if r.width > scroller.bounds.width { r.size.width = scroller.bounds.width }
             }
         }
+        revealRect(r)
+    }
+
+    /// Scrolls as little as needed so `r` (coordinates of the scroll view) is visible above the keyboard.
+    private func revealRect(_ r: CGRect) {
         let b = scroller.bounds.size
         let visibleHeight = max(40, b.height - keyboardOverlap)
         let margin: CGFloat = 24
@@ -1127,7 +1153,7 @@ final class PageCanvasHostView: UIView, PKCanvasViewDelegate, UIGestureRecognize
     }
 }
 
-/// A field that goes away: gone at once from sight, out of the view (and from the keyboard) after the update.
+/// A field that goes away: at once, or – while it is typed into – right after the update.
 /// (Taking a typed-into field out of the window gives up the keyboard as well – the same hang.)
 @MainActor fileprivate func pageCanvasRemoveLater(_ f: PageCanvasAnswerField) {
     guard f.textView.isFirstResponder else {
@@ -1650,8 +1676,6 @@ fileprivate final class PageCanvasAnswerField: UIView {
         }
     }
 
-    /// Width as stored (at least two letters), height as the text needs, never smaller than stored.
-    /// An answer over several writing lines: written onto the lines instead.
     private func setEditable(_ on: Bool) {
         editable = on
         textView.isEditable = on
@@ -1677,6 +1701,8 @@ fileprivate final class PageCanvasAnswerField: UIView {
         relayout()
     }
 
+    /// Width as stored (at least two letters), height as the text needs, never smaller than stored.
+    /// An answer over several writing lines: written onto the lines instead.
     func relayout() {
         if let lines = lines {
             relayoutOnLines(lines)
